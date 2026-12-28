@@ -69,19 +69,7 @@ export const createInitialUnitLogs = (unitName: string, presetName = 'Warehouse 
   return [
     {
       id: `log_init_${Date.now()}_1`,
-      text: `Initiating ${unitName} orchestration module v2.5.0... OK`,
-      type: 'info',
-      timestamp: timeStr,
-    },
-    {
-      id: `log_preset_${Date.now()}_2`,
-      text: `Loaded topology preset: ${presetName}`,
-      type: 'info',
-      timestamp: timeStr,
-    },
-    {
-      id: `log_wait_${Date.now()}_3`,
-      text: 'Awaiting pathfinding solver initialization...',
+      text: `${unitName} ready on ${presetName}.`,
       type: 'info',
       timestamp: timeStr,
     },
@@ -97,14 +85,14 @@ export const createUnitWorkspace = (options?: {
 }): UnitWorkspace => {
   const preset = options?.preset ?? DEFAULT_PRESETS[0];
   const nextNum = (options?.existingCount ?? 0) + 1;
-  const name = (options?.name?.trim() || `UNIT_${String(nextNum).padStart(2, '0')}`).toUpperCase();
+  const name = options?.name?.trim() || `Unit ${String(nextNum).padStart(2, '0')}`;
   const accentColor =
     options?.accentColor || UNIT_ACCENT_COLORS[(nextNum - 1) % UNIT_ACCENT_COLORS.length];
 
   return {
     id: `unit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     name,
-    role: options?.role?.trim() || 'Precision Planning',
+    role: options?.role?.trim() || 'Warehouse AGV',
     accentColor,
     createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
     gridDensity: BASE_GRID_DENSITY,
@@ -145,12 +133,12 @@ const normalizeUnit = (raw: Partial<UnitWorkspace>, fallbackIdx: number): UnitWo
     id: typeof raw.id === 'string' && raw.id ? raw.id : `unit_${Date.now()}_${fallbackIdx}`,
     name:
       typeof raw.name === 'string' && raw.name.trim()
-        ? raw.name.trim().toUpperCase().slice(0, 24)
-        : `UNIT_${String(fallbackIdx + 1).padStart(2, '0')}`,
+        ? raw.name.trim().slice(0, 24)
+        : `Unit ${String(fallbackIdx + 1).padStart(2, '0')}`,
     role:
       typeof raw.role === 'string' && raw.role.trim()
         ? raw.role.trim().slice(0, 32)
-        : 'Precision Planning',
+        : 'Warehouse AGV',
     accentColor:
       typeof raw.accentColor === 'string' && raw.accentColor.startsWith('#')
         ? raw.accentColor
@@ -200,8 +188,8 @@ export const loadUnitsFromStorage = (): { units: UnitWorkspace[]; activeUnitId: 
   }
 
   const defaultUnit = createUnitWorkspace({
-    name: 'UNIT_01',
-    role: 'Precision Planning',
+    name: 'Unit 01',
+    role: 'Warehouse AGV',
     accentColor: UNIT_ACCENT_COLORS[0],
     preset: DEFAULT_PRESETS[0],
     existingCount: 0,
@@ -374,7 +362,7 @@ export const parseImportedUnitJSON = (
       logs: [
         {
           id: `log_import_${Date.now()}`,
-          text: `Imported unit configuration [${normalized.name}].`,
+          text: `Imported unit "${normalized.name}".`,
           type: 'success' as const,
           timestamp: new Date().toTimeString().split(' ')[0],
         },

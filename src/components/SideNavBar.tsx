@@ -196,9 +196,9 @@ export default function SideNavBar({
             </div>
             <div className="min-w-0 flex-1">
               <h1 className="font-sans font-semibold text-white text-sm leading-tight truncate">
-                [{activeUnit.name}]
+                {activeUnit.name}
               </h1>
-              <p className="font-mono text-[9px] tracking-wider text-[#b9cacb]/70 uppercase truncate mt-0.5">
+              <p className="font-mono text-[10px] text-[#b9cacb]/70 truncate mt-0.5">
                 {activeUnit.role}
               </p>
             </div>

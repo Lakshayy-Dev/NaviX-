@@ -98,7 +98,7 @@ export default function GuidesTab() {
           </div>
           <h3 className="font-sans text-2xl font-bold text-white mb-2">Pathfinding Algorithms</h3>
           <p className="font-sans text-xs text-[#b9cacb]/80 max-w-2xl leading-relaxed">
-            Theoretical foundations, space/time complexities, and operational characteristics of core navigation algorithms deployed in automated robotic systems.
+            How each algorithm in NaviX searches, its complexity, and where it works best.
           </p>
         </header>
 
@@ -110,8 +110,8 @@ export default function GuidesTab() {
                 <Route className="w-5 h-5 text-[#2ff801]" />
                 <h4 className="font-sans text-base font-bold text-white">A* Search</h4>
               </div>
-              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#b9cacb] uppercase">
-                [ALG_01]
+              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#00dbe9] uppercase">
+                Heuristic
               </span>
             </div>
 
@@ -145,8 +145,8 @@ export default function GuidesTab() {
                 <GitMerge className="w-5 h-5 text-[#00dbe9]" />
                 <h4 className="font-sans text-base font-bold text-white">Dijkstra&apos;s Algorithm</h4>
               </div>
-              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#b9cacb] uppercase">
-                [ALG_02]
+              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#00dbe9] uppercase">
+                Weighted
               </span>
             </div>
 
@@ -180,8 +180,8 @@ export default function GuidesTab() {
                 <Waves className="w-5 h-5 text-[#38bdf8]" />
                 <h4 className="font-sans text-base font-bold text-white">Breadth-First Search (BFS)</h4>
               </div>
-              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#b9cacb] uppercase">
-                [ALG_03]
+              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#38bdf8] uppercase">
+                Unweighted
               </span>
             </div>
 
@@ -215,8 +215,8 @@ export default function GuidesTab() {
                 <GitBranch className="w-5 h-5 text-amber-300" />
                 <h4 className="font-sans text-base font-bold text-white">Depth-First Search (DFS)</h4>
               </div>
-              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#b9cacb] uppercase">
-                [ALG_04]
+              <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-amber-300 uppercase">
+                Non-optimal
               </span>
             </div>
 
@@ -254,8 +254,8 @@ export default function GuidesTab() {
                       RRT (Rapidly-exploring Random Tree)
                     </h4>
                   </div>
-                  <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#b9cacb] uppercase">
-                    [ALG_05]
+                  <span className="bg-[#363940]/50 px-2 py-0.5 rounded font-mono text-[9px] text-[#ffb4ab] uppercase">
+                    Sampling
                   </span>
                 </div>
 
