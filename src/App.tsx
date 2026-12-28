@@ -208,7 +208,7 @@ export default function App() {
     unitId: string,
     patch: { name: string; role: string; accentColor: string }
   ) => {
-    const nextName = patch.name.trim();
+    const nextName = patch.name.trim().toUpperCase();
     if (!nextName) return;
     const timeStr = new Date().toTimeString().split(' ')[0];
     setUnits((prev) =>
@@ -219,7 +219,7 @@ export default function App() {
           ? [
               {
                 id: `log_rename_${Date.now()}`,
-                text: `Renamed "${u.name}" to "${nextName}".`,
+                text: `Unit renamed from [${u.name}] to [${nextName}].`,
                 type: 'info' as const,
                 timestamp: timeStr,
               },
@@ -229,7 +229,7 @@ export default function App() {
         return {
           ...u,
           name: nextName,
-          role: patch.role.trim() || 'Warehouse AGV',
+          role: patch.role.trim() || 'Precision Planning',
           accentColor: patch.accentColor,
           logs: nextLogs,
         };
@@ -244,7 +244,7 @@ export default function App() {
     const clone: UnitWorkspace = {
       ...source,
       id: `unit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: `${source.name} Copy`.slice(0, 24),
+      name: `${source.name}_COPY`.slice(0, 24),
       accentColor: UNIT_ACCENT_COLORS[units.length % UNIT_ACCENT_COLORS.length],
       createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
       start: [source.start[0], source.start[1]],
@@ -254,7 +254,7 @@ export default function App() {
       logs: [
         {
           id: `log_clone_${Date.now()}`,
-          text: `Duplicated from "${source.name}".`,
+          text: `Cloned topology and settings from [${source.name}].`,
           type: 'success',
           timestamp: timeStr,
         },
@@ -348,7 +348,7 @@ export default function App() {
         logs: [
           {
             id: `log_density_${Date.now()}`,
-            text: `Grid resized to ${nextDensity}×${nextDensity}.`,
+            text: `Grid density resized to ${nextDensity}x${nextDensity}. Coordinates scaled proportionally.`,
             type: 'warning' as const,
             timestamp: timeStr,
           },
@@ -399,12 +399,15 @@ export default function App() {
     const generated = generateMaze(type, activeUnit.gridDensity, activeUnit.start, activeUnit.goal);
     updateActiveUnit((u) => ({ ...u, walls: generated, weights: [], activePreset: '' }));
     const labels: Record<MazeType, string> = {
-      random: 'random',
-      backtracker: 'backtracker',
-      division: 'division',
-      spiral: 'spiral',
+      random: 'Random Scatter',
+      backtracker: 'Recursive Backtracker',
+      division: 'Recursive Division',
+      spiral: 'Spiral Corridor',
     };
-    handleAddLog(`Built ${labels[type]} maze (${generated.length} walls).`, 'success');
+    handleAddLog(
+      `Generated ${labels[type]} maze for [${activeUnit.name}] (${generated.length} walls).`,
+      'success'
+    );
   };
 
   const handleResetBoard = () => {
@@ -423,7 +426,10 @@ export default function App() {
       goal: [Math.min(safeGoal[0], density - 1), Math.min(safeGoal[1], density - 1)],
       activePreset: 'open_field',
     }));
-    handleAddLog(`Cleared ${activeUnit.name} board.`, 'warning');
+    handleAddLog(
+      `[${activeUnit.name}] board cleared. Walls and slow zones removed.`,
+      'warning'
+    );
   };
 
   return (

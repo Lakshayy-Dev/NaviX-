@@ -125,14 +125,14 @@ export default function SettingsTab({
     setStart(scaled.start);
     setGoal(scaled.goal);
     onAddLog(
-      `Loaded preset: ${preset.name}${gridDensity !== BASE_GRID_DENSITY ? ` (${gridDensity}×${gridDensity})` : ''}.`,
+      `System topology preset loaded: ${preset.name}${gridDensity !== BASE_GRID_DENSITY ? ` (scaled to ${gridDensity}x${gridDensity})` : ''}`,
       'success'
     );
   };
 
   const handleCommitState = () => {
     if (!newStateName.trim()) {
-      onAddLog('Enter a name before saving.', 'error');
+      onAddLog('Specify a configuration name before saving.', 'error');
       return;
     }
 
@@ -150,9 +150,9 @@ export default function SettingsTab({
     setNewStateName('');
     setShowSaveDialog(false);
     if (persisted) {
-      onAddLog(`Saved layout "${saved.name}".`, 'success');
+      onAddLog(`Active simulation committed to local slot: ${saved.name}`, 'success');
     } else {
-      onAddLog('Could not save to browser storage.', 'warning');
+      onAddLog('Could not persist to browser storage (quota or privacy restriction).', 'warning');
     }
   };
 
@@ -173,19 +173,19 @@ export default function SettingsTab({
     setStart(scaled.start);
     setGoal(scaled.goal);
     setActivePreset('');
-    onAddLog(`Loaded layout "${state.name}".`, 'info');
+    onAddLog(`Saved configuration loaded from slot: ${state.name}`, 'info');
   };
 
   const handleDeleteState = (id: string, name: string) => {
     const updated = deleteState(id);
     setSavedStates(updated);
-    onAddLog(`Deleted layout "${name}".`, 'warning');
+    onAddLog(`State snapshot purged from local slot: ${name}`, 'warning');
   };
 
   const handleExportFile = () => {
     if (exportFormat === 'png') {
       exportGridAsPNG(gridDensity, walls, start, goal, activePreset || 'navix_grid', weights);
-      onAddLog(`Exported ${gridDensity}×${gridDensity} PNG.`, 'success');
+      onAddLog(`Exported ${gridDensity}x${gridDensity} grid snapshot as .PNG.`, 'success');
       return;
     }
 
@@ -198,7 +198,7 @@ export default function SettingsTab({
       start,
       goal,
     });
-    onAddLog('Exported JSON config.', 'info');
+    onAddLog('Exported simulation configuration as .JSON.', 'info');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -241,12 +241,12 @@ export default function SettingsTab({
 
       <div className="max-w-7xl mx-auto space-y-6 relative z-10">
         {/* Page Header */}
-        <div className="flex flex-col gap-1.5 mb-6 border-b border-[#3b494b]/30 pb-3">
-          <h2 className="font-sans text-2xl font-semibold text-white tracking-tight">
-            Settings
+        <div className="flex flex-col gap-2 mb-6 border-b border-[#3b494b]/30 pb-3">
+          <h2 className="font-sans text-2xl font-semibold text-[#00dbe9] tracking-tight">
+            Configuration Parameters
           </h2>
-          <p className="font-mono text-[11px] text-[#b9cacb]/80">
-            Grid size, playback speed, saved layouts, exports, and map presets.
+          <p className="font-mono text-[10px] text-[#b9cacb]/80 uppercase">
+            [MODULE: SETTINGS_PRESETS]
           </p>
         </div>
 
@@ -258,7 +258,7 @@ export default function SettingsTab({
               <div className="flex items-center gap-2 mb-4 pb-2 border-b border-[#3b494b]/30">
                 <Sliders className="w-4 h-4 text-[#00dbe9]" />
                 <h3 className="font-mono text-xs font-semibold tracking-wider text-white uppercase">
-                  Environment
+                  [SYS_PREFS] Environment
                 </h3>
               </div>
 
@@ -330,7 +330,7 @@ export default function SettingsTab({
                         className="form-radio bg-[#1d2026] border-[#3b494b] text-[#00dbe9] focus:ring-[#00dbe9]"
                       />
                       <span className="font-mono text-xs text-[#b9cacb] group-hover:text-[#00f0ff] transition-colors">
-                        JSON Config
+                        .JSON Package
                       </span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer group">
@@ -342,7 +342,7 @@ export default function SettingsTab({
                         className="form-radio bg-[#1d2026] border-[#3b494b] text-[#00dbe9] focus:ring-[#00dbe9]"
                       />
                       <span className="font-mono text-xs text-[#b9cacb] group-hover:text-[#00f0ff] transition-colors">
-                        PNG Image
+                        .PNG Snapshot
                       </span>
                     </label>
                   </div>
@@ -379,7 +379,7 @@ export default function SettingsTab({
               <div className="flex items-center gap-2 mb-4 pb-2 border-b border-[#3b494b]/30">
                 <Save className="w-4 h-4 text-[#2ff801]" />
                 <h3 className="font-mono text-xs font-semibold tracking-wider text-white uppercase">
-                  Saved Layouts
+                  [LOCAL_DB] State Mgmt
                 </h3>
               </div>
 
@@ -425,7 +425,7 @@ export default function SettingsTab({
                 {showSaveDialog ? (
                   <div className="mt-4 p-3 bg-[#0b0e14] rounded border border-[#3b494b] space-y-3">
                     <label className="block font-mono text-[10px] text-[#b9cacb] uppercase">
-                      Layout Name
+                      Slot Configuration Key:
                     </label>
                     <input
                       type="text"
@@ -460,7 +460,7 @@ export default function SettingsTab({
                     className="w-full mt-2 border border-dashed border-[#2ff801] text-[#2ff801] py-2 font-mono text-xs font-bold uppercase tracking-wider rounded-sm hover:bg-[#2ff801]/10 transition-colors flex justify-center items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
-                    Save Current Layout
+                    Commit Current State
                   </button>
                 )}
               </div>
@@ -472,7 +472,7 @@ export default function SettingsTab({
             <div className="flex items-center gap-2 mb-4 pb-2 border-b border-[#3b494b]/30">
               <Map className="w-4 h-4 text-[#00dbe9]" />
               <h3 className="font-mono text-xs font-semibold tracking-wider text-white uppercase">
-                Map Presets
+                [TOPOLOGY] Standard Presets
               </h3>
             </div>
 
@@ -523,7 +523,7 @@ export default function SettingsTab({
             <div className="mt-6 p-4 bg-[#191c22]/40 rounded border border-[#3b494b]/20 flex items-start gap-3">
               <Info className="w-5 h-5 text-[#00dbe9] shrink-0 mt-0.5" />
               <p className="font-mono text-[10px] text-[#b9cacb] leading-relaxed">
-                Resizing the grid scales start, goal, wall, and slow-zone positions proportionally so layouts stay inside bounds.
+                Platform presets map spatial layouts directly to the active pathfinding viewport. Resizing grid density scales start, goal, and obstacle coordinates proportionally while keeping them inside grid bounds.
               </p>
             </div>
           </div>

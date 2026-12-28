@@ -209,7 +209,7 @@ export default function ComparisonTab({
 
     const rawMetrics: Omit<AlgorithmMetrics, 'status'>[] = [
       {
-        name: 'A* Search',
+        name: 'A* Search Optimizer',
         type: 'astar',
         pathLength: astarLen,
         pathCost: astarRes.pathCost,
@@ -220,7 +220,7 @@ export default function ComparisonTab({
         efficiencyScore: computeScore(astarRes.pathCost, astarRes.visited.length, astarRes.found ? 100 : 0, astarRes.found),
       },
       {
-        name: 'Dijkstra',
+        name: "Dijkstra's Shortest Path",
         type: 'dijkstra',
         pathLength: dijkstraLen,
         pathCost: dijkstraRes.pathCost,
@@ -231,7 +231,7 @@ export default function ComparisonTab({
         efficiencyScore: computeScore(dijkstraRes.pathCost, dijkstraRes.visited.length, dijkstraRes.found ? 100 : 0, dijkstraRes.found),
       },
       {
-        name: 'BFS',
+        name: 'Breadth-First Explorer',
         type: 'bfs',
         pathLength: bfsLen,
         pathCost: bfsRes.pathCost,
@@ -242,7 +242,7 @@ export default function ComparisonTab({
         efficiencyScore: computeScore(bfsRes.pathCost, bfsRes.visited.length, bfsRes.found ? 100 : 0, bfsRes.found),
       },
       {
-        name: 'DFS',
+        name: 'Depth-First Pathfinder',
         type: 'dfs',
         pathLength: dfsLen,
         pathCost: dfsRes.pathCost,
@@ -253,7 +253,7 @@ export default function ComparisonTab({
         efficiencyScore: computeScore(dfsRes.pathCost, dfsRes.visited.length, dfsRes.found ? 100 : 0, dfsRes.found),
       },
       {
-        name: 'RRT',
+        name: 'RRT (Rapidly-exploring Tree)',
         type: 'rrt',
         pathLength: rrtRes.pathLength,
         pathCost: rrtRes.pathCost,
@@ -298,7 +298,7 @@ export default function ComparisonTab({
       setRacePlaying(false);
       setRunningBenchmark(false);
       timerRef.current = null;
-      onAddLog('Benchmarks updated.', 'success');
+      onAddLog('Pathfinding performance benchmark calculated across active grid topology.', 'success');
     }, 200);
   }, [gridDensity, allowDiagonals, penalizeTurns, weight, walls, weights, start, goal, onAddLog]);
 
@@ -546,8 +546,9 @@ export default function ComparisonTab({
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="px-2 py-0.5 bg-[#00dbe9]/10 border border-[#00dbe9]/30 rounded text-[#00dbe9] font-mono text-[9px] uppercase tracking-wider">
-                    Best on this map
+                    Recommended
                   </span>
+                  <span className="font-mono text-[10px] text-[#849495]">[SYS_EVAL_PASS]</span>
                 </div>
                 <h2 className="font-sans text-xl font-bold text-white mb-1">{bestAlgo.name}</h2>
                 <p className="font-sans text-xs text-[#b9cacb]/80 max-w-xl">
@@ -590,7 +591,7 @@ export default function ComparisonTab({
             <div className="flex justify-between items-center mb-6">
               <h3 className="font-mono text-xs font-bold text-white flex items-center gap-1.5">
                 <Route className="w-4 h-4 text-[#849495]" />
-                Runtime (ms)
+                Execution Time Distribution
               </h3>
               <span className="font-mono text-[10px] text-[#849495] uppercase">T(ms) / Algorithm</span>
             </div>
@@ -626,7 +627,7 @@ export default function ComparisonTab({
           <div className="bg-[#1d2026]/30 border border-[#3b494b]/20 rounded-xl p-5 backdrop-blur-md flex flex-col">
             <h3 className="font-mono text-xs font-bold text-white flex items-center gap-1.5 mb-4">
               <Network className="w-4 h-4 text-[#849495]" />
-              Nodes Explored
+              Computational Load Analysis
             </h3>
 
             <div className="flex flex-col gap-3.5 flex-1 justify-center">
@@ -670,9 +671,9 @@ export default function ComparisonTab({
         {/* Table */}
         <section className="bg-[#0b0e14]/80 backdrop-blur-md border border-[#3b494b]/30 rounded-xl overflow-hidden flex flex-col">
           <div className="px-4 py-2.5 border-b border-[#3b494b]/30 bg-[#32353c]/20 flex justify-between items-center">
-            <h3 className="font-mono text-xs font-bold text-white uppercase">Results</h3>
-            <span className="font-mono text-[9px] text-[#849495] uppercase tracking-wider">
-              Active map · RRT 5-run avg
+            <h3 className="font-mono text-xs font-bold text-white uppercase">[COMPREHENSIVE_READOUTS]</h3>
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase tracking-wider">
+              Live Telemetry Linked
             </span>
           </div>
 

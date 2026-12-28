@@ -263,7 +263,7 @@ export default function FleetTab({
           <div className="bg-[#0b0e14]/90 backdrop-blur-md border border-[#3b494b]/40 rounded-sm px-3 py-1 flex items-center gap-2 pointer-events-auto">
             <Radar className="w-3.5 h-3.5 text-[#00dbe9]" />
             <span className="font-mono text-xs text-[#b9cacb]">
-              Tick <strong className="text-white">{tick}</strong>/{Math.max(0, simulation.maxSteps - 1)}
+              FLEET_SIM · TICK <strong className="text-white">{tick}</strong>/{Math.max(0, simulation.maxSteps - 1)}
             </span>
           </div>
 
@@ -394,7 +394,7 @@ export default function FleetTab({
           </div>
 
           <div className="font-mono text-[10px] text-[#849495]">
-            Floor: {activeUnit.name} ({numRows}×{numCols})
+            Floor: [{activeUnit.name}] ({numRows}×{numCols})
           </div>
         </div>
       </main>
@@ -404,10 +404,10 @@ export default function FleetTab({
         <div className="flex items-center justify-between border-b border-[#3b494b]/30 pb-2 shrink-0">
           <div>
             <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
-              Units ({units.length})
+              Fleet Scheduler ({units.length})
             </h2>
             <p className="font-mono text-[9px] text-[#849495] mt-0.5">
-              Units wait in place to avoid collisions and head-on swaps.
+              Priority wait-in-place prevents cell &amp; head-on collisions.
             </p>
           </div>
           <button
@@ -443,7 +443,7 @@ export default function FleetTab({
                     </span>
                     <div className="min-w-0">
                       <span className="block font-mono text-xs font-bold text-white truncate">
-                        {item.unit.name}
+                        [{item.unit.name}]
                       </span>
                       <span className="block font-mono text-[9px] text-[#849495]">
                         {item.unit.selectedAlgorithm.toUpperCase()} · Priority #{idx + 1}

@@ -61,9 +61,9 @@ export const scaleTopologyToDensity = (
 export const DEFAULT_PRESETS: PresetConfig[] = [
   {
     id: 'warehouse',
-    name: 'Warehouse',
-    description: 'Tall aisle racks with open cross-lanes at the top and bottom.',
-    imageAlt: 'Warehouse aisle rack layout',
+    name: 'Warehouse Layout',
+    description: 'Dense racking structure with aisles. Ideal for AGV pathfinding tests.',
+    imageAlt: 'High-tech robotic warehouse shelving',
     start: [5, 5],
     goal: [25, 25],
     isActive: true,
@@ -78,8 +78,8 @@ export const DEFAULT_PRESETS: PresetConfig[] = [
   {
     id: 'factory',
     name: 'Factory Floor',
-    description: 'Four machine blocks with a 5× slow zone across the center gap.',
-    imageAlt: 'Factory floor layout',
+    description: 'Machinery clusters plus a central congestion slow-zone (cost 5×) to test weighted routing.',
+    imageAlt: 'Blueprint factory floor schematic',
     start: [4, 4],
     goal: [24, 24],
     walls: [
@@ -99,9 +99,9 @@ export const DEFAULT_PRESETS: PresetConfig[] = [
   },
   {
     id: 'office',
-    name: 'Partitioned Floor',
-    description: 'Cross walls and corner rooms that force long detours and tight turns.',
-    imageAlt: 'Partitioned floor layout',
+    name: 'Office Maze',
+    description: 'Complex, tight navigation corridors. High frequency of turns and blind corners.',
+    imageAlt: 'Abstract neon maze schematic',
     start: [2, 2],
     goal: [27, 27],
     walls: [
@@ -116,9 +116,9 @@ export const DEFAULT_PRESETS: PresetConfig[] = [
   },
   {
     id: 'open_field',
-    name: 'Open Grid',
-    description: 'Empty floor with no obstacles. Good for comparing raw search patterns.',
-    imageAlt: 'Empty open grid',
+    name: 'Open Field',
+    description: 'Zero obstacles. Maximum perimeter boundary. Used for max-velocity calibration.',
+    imageAlt: 'Open grid pattern',
     start: [5, 5],
     goal: [25, 25],
     walls: [],

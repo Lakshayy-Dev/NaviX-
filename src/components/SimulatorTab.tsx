@@ -255,7 +255,7 @@ export default function SimulatorTab({
       goal[0] < 0 || goal[0] >= numRows ||
       goal[1] < 0 || goal[1] >= numCols
     ) {
-      onAddLog('Start or goal was outside the grid. Reset to safe cells.', 'error');
+      onAddLog('Start or goal coordinates are out of grid bounds. Adjusting to safe positions.', 'error');
       setStart([1, 1]);
       setGoal([numRows - 2, numCols - 2]);
       return null;
@@ -287,6 +287,8 @@ export default function SimulatorTab({
 
   const startSimulation = () => {
     resetAnimationStates();
+    onAddLog(`Starting pathfinding solver: ${selectedAlgorithm.toUpperCase()}...`, 'info');
+
     const result = computeAndPrepareSimulation();
     if (!result) return;
 
@@ -301,16 +303,16 @@ export default function SimulatorTab({
       setShowPath(true);
       finishedLoggedRef.current = true;
       if (result.found) {
-        onAddLog(`Start and goal are the same cell (${result.timeMs} ms).`, 'success');
+        onAddLog(`Solver complete in ${result.timeMs}ms. Start and goal occupy the same node.`, 'success');
       } else {
-        onAddLog('No path found between start and goal.', 'error');
+        onAddLog('Target route unattainable. No valid traversable corridor found.', 'error');
       }
       return;
     }
 
     setIsPlaying(true);
     setIsPaused(false);
-    onAddLog(`Running ${selectedAlgorithm.toUpperCase()} (${result.timeMs} ms).`, 'info');
+    onAddLog(`Calculation complete in ${result.timeMs}ms. Commencing stepped playback...`, 'success');
   };
 
   const handlePlayPauseToggle = () => {
@@ -384,11 +386,14 @@ export default function SimulatorTab({
 
       if (pathFound) {
         onAddLog(
-          `Found path: ${solvedPath.length + 1} cells, cost ${pathCost}, ${pathTurns} turns.`,
+          `Route locked: ${solvedPath.length + 1} nodes, cost ${pathCost}, ${pathTurns} turns.`,
           'success'
         );
       } else {
-        onAddLog('No path found between start and goal.', 'error');
+        onAddLog(
+          'Target route unattainable. Obstruction density leaves no valid traversable corridor.',
+          'error'
+        );
       }
     }
   }, [animateIndex, visitedVisualList.length, pathFound, solvedPath.length, pathCost, pathTurns, onAddLog]);
@@ -466,11 +471,11 @@ export default function SimulatorTab({
       }
     } else if (drawMode === 'start') {
       setStart([r, c]);
-      onAddLog(`Start set to (${r}, ${c}).`, 'info');
+      onAddLog(`Telemetry updated: Start coordinates set to [${r}, ${c}]`, 'info');
       setDrawMode('wall');
     } else if (drawMode === 'goal') {
       setGoal([r, c]);
-      onAddLog(`Goal set to (${r}, ${c}).`, 'info');
+      onAddLog(`Telemetry updated: Goal coordinates set to [${r}, ${c}]`, 'info');
       setDrawMode('wall');
     }
   };
@@ -513,15 +518,6 @@ export default function SimulatorTab({
         : telemetryStatus === 'NO_PATH'
           ? 'text-red-400'
           : 'text-white';
-
-  const statusLabel =
-    telemetryStatus === 'PATHING'
-      ? 'Running'
-      : telemetryStatus === 'FINISHED'
-        ? 'Done'
-        : telemetryStatus === 'NO_PATH'
-          ? 'No Path'
-          : 'Ready';
 
   const canResume = isPaused && animateIndex < visitedVisualList.length;
 
@@ -608,16 +604,16 @@ export default function SimulatorTab({
               onChange={(e) => setSelectedAlgorithm(e.target.value as AlgorithmType)}
               className="w-full bg-[#1d2026] border border-[#3b494b] rounded-sm font-mono text-xs py-1.5 px-3 text-white focus:border-[#00dbe9] focus:outline-none cursor-pointer"
             >
-              <option value="astar">A* Search</option>
-              <option value="dijkstra">Dijkstra</option>
-              <option value="bfs">Breadth-First (BFS)</option>
-              <option value="dfs">Depth-First (DFS)</option>
+              <option value="astar">A* Search Optimizer</option>
+              <option value="dijkstra">Dijkstra&apos;s Shortest Path</option>
+              <option value="bfs">Breadth-First Explorer</option>
+              <option value="dfs">Depth-First Pathfinder</option>
             </select>
             <p className="text-[10px] font-mono text-[#b9cacb]/70 leading-tight">
-              {selectedAlgorithm === 'astar' && 'Shortest path when Weight = 1.0.'}
-              {selectedAlgorithm === 'dijkstra' && 'Lowest-cost path; respects slow zones.'}
-              {selectedAlgorithm === 'bfs' && 'Fewest steps; ignores slow zones.'}
-              {selectedAlgorithm === 'dfs' && 'Deep search; not guaranteed shortest.'}
+              {selectedAlgorithm === 'astar' && 'Heuristic search. Optimal when Weight W = 1.0.'}
+              {selectedAlgorithm === 'dijkstra' && 'Cost-aware search. Detours around slow zones.'}
+              {selectedAlgorithm === 'bfs' && 'Unweighted explorer. Ignores slow-zone costs.'}
+              {selectedAlgorithm === 'dfs' && 'Deep-dive explorer. No shortest path guarantee.'}
             </p>
           </div>
 
@@ -860,7 +856,7 @@ export default function SimulatorTab({
             )}
             <div className="bg-[#0b0e14]/90 backdrop-blur-md border border-[#3b494b]/40 rounded-sm px-3 py-1 flex items-center gap-2">
               <div className={`w-2.5 h-2.5 rounded-full ${ledColorClass}`} />
-              <span className="font-mono text-xs text-[#b9cacb]">{statusLabel}</span>
+              <span className="font-mono text-xs text-[#b9cacb]">SYS_{telemetryStatus}</span>
             </div>
           </div>
 
@@ -1020,7 +1016,7 @@ export default function SimulatorTab({
               className="font-mono text-xs font-bold uppercase tracking-wider truncate"
               style={{ color: unitColor }}
             >
-              {unitName}
+              [{unitName}]
             </h2>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -1065,7 +1061,7 @@ export default function SimulatorTab({
           <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-2.5 flex flex-col">
             <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-0.5">Status</span>
             <span className={`font-mono text-sm font-bold ${statusTextClass}`}>
-              {statusLabel}
+              {telemetryStatus}
             </span>
           </div>
           <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-2.5 flex flex-col">
@@ -1118,8 +1114,8 @@ export default function SimulatorTab({
 
               return (
                 <div key={log.id} className="leading-normal">
-                  <span className="text-[#849495] mr-1.5">{log.timestamp}</span>
-                  <span className={colorClass}>{log.text}</span>
+                  <span className="text-[#849495] mr-1">[{log.timestamp}]</span>
+                  <span className={colorClass}>&gt; {log.text}</span>
                 </div>
               );
             })}

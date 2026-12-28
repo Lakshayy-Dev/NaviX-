@@ -6,6 +6,7 @@ import {
   BarChart3,
   BookOpen,
   Settings,
+  Terminal,
   Plus,
   X,
   ChevronDown,
@@ -195,9 +196,9 @@ export default function SideNavBar({
             </div>
             <div className="min-w-0 flex-1">
               <h1 className="font-sans font-semibold text-white text-sm leading-tight truncate">
-                {activeUnit.name}
+                [{activeUnit.name}]
               </h1>
-              <p className="font-mono text-[10px] text-[#b9cacb]/70 truncate mt-0.5">
+              <p className="font-mono text-[9px] tracking-wider text-[#b9cacb]/70 uppercase truncate mt-0.5">
                 {activeUnit.role}
               </p>
             </div>
@@ -378,8 +379,9 @@ export default function SideNavBar({
               Settings
             </button>
 
-            <div className="px-4 pt-2 text-[#849495] font-mono text-[10px] select-none">
-              NaviX v2.5 · Local
+            <div className="flex items-center gap-3 px-4 py-2 text-[#b9cacb]/40 font-mono text-[10px] tracking-wider uppercase select-none cursor-not-allowed">
+              <Terminal className="w-4 h-4" />
+              Terminal [SECURE]
             </div>
           </div>
         </div>
