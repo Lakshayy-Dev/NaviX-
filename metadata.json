@@ -1,0 +1,5 @@
+{
+  "name": "NaviX",
+  "description": "Precision pathfinding simulator and analytics dashboard for industrial autonomous guided vehicles (AGV) and robotics.",
+  "requestFramePermissions": []
+}

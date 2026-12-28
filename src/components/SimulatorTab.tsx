@@ -1,0 +1,675 @@
+import { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  GitFork, Sliders, Eraser, PenTool, Play, Pause, SkipForward,
+  RotateCcw, Gauge, TrendingUp, Terminal, Trash2, Grid
+} from 'lucide-react';
+import { AlgorithmType, CellType, DrawMode, TelemetryData, LogEntry } from '../types';
+import { runPathfinder } from '../utils/pathfinding';
+
+interface SimulatorTabProps {
+  gridDensity: number;
+  allowDiagonals: boolean;
+  setAllowDiagonals: (b: boolean) => void;
+  weight: number;
+  setWeight: (w: number) => void;
+  speed: number;
+  setSpeed: (s: number) => void;
+  selectedAlgorithm: AlgorithmType;
+  setSelectedAlgorithm: (a: AlgorithmType) => void;
+  walls: [number, number][];
+  setWalls: (w: [number, number][]) => void;
+  start: [number, number];
+  setStart: (s: [number, number]) => void;
+  goal: [number, number];
+  setGoal: (g: [number, number]) => void;
+  onAddLog: (text: string, type?: LogEntry['type']) => void;
+  logs: LogEntry[];
+  onClearLogs: () => void;
+}
+
+export default function SimulatorTab({
+  gridDensity,
+  allowDiagonals,
+  setAllowDiagonals,
+  weight,
+  setWeight,
+  speed,
+  setSpeed,
+  selectedAlgorithm,
+  setSelectedAlgorithm,
+  walls,
+  setWalls,
+  start,
+  setGoal,
+  setStart,
+  goal,
+  onAddLog,
+  logs,
+  onClearLogs,
+}: SimulatorTabProps) {
+  const [drawMode, setDrawMode] = useState<DrawMode>('wall');
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [isMouseDown, setIsMouseDown] = useState<boolean>(false);
+
+  // Animation state
+  const [visitedVisualList, setVisitedVisualList] = useState<{ r: number; c: number }[]>([]);
+  const [animateIndex, setAnimateIndex] = useState<number>(0);
+  const [showPath, setShowPath] = useState<boolean>(false);
+  const [solvedPath, setSolvedPath] = useState<{ r: number; c: number }[]>([]);
+  const [pathFound, setPathFound] = useState<boolean>(false);
+  const [simTimeMs, setSimTimeMs] = useState<number>(0);
+
+  const animationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const finishedLoggedRef = useRef<boolean>(false);
+
+  const numRows = gridDensity;
+  const numCols = gridDensity;
+
+  const wallKeySet = useMemo(
+    () => new Set(walls.map(([r, c]) => `${r},${c}`)),
+    [walls]
+  );
+
+  // O(1) lookup sets for cell rendering instead of O(N) findIndex/some per cell
+  const visitedKeySet = useMemo(() => {
+    const set = new Set<string>();
+    const limit = Math.min(animateIndex, visitedVisualList.length);
+    for (let i = 0; i < limit; i++) {
+      const node = visitedVisualList[i];
+      set.add(`${node.r},${node.c}`);
+    }
+    return set;
+  }, [visitedVisualList, animateIndex]);
+
+  const pathKeySet = useMemo(() => {
+    if (!showPath) return new Set<string>();
+    return new Set(solvedPath.map((node) => `${node.r},${node.c}`));
+  }, [showPath, solvedPath]);
+
+  const stopTimer = () => {
+    if (animationIntervalRef.current) {
+      clearInterval(animationIntervalRef.current);
+      animationIntervalRef.current = null;
+    }
+  };
+
+  const resetAnimationStates = () => {
+    stopTimer();
+    setIsPlaying(false);
+    setIsPaused(false);
+    setVisitedVisualList([]);
+    setAnimateIndex(0);
+    setShowPath(false);
+    setSolvedPath([]);
+    setPathFound(false);
+    finishedLoggedRef.current = false;
+  };
+
+  // Release drag state even when mouseup happens outside the grid
+  useEffect(() => {
+    const handleGlobalMouseUp = () => setIsMouseDown(false);
+    window.addEventListener('mouseup', handleGlobalMouseUp);
+    return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
+  }, []);
+
+  // Reset visualization when grid/algorithm parameters change
+  useEffect(() => {
+    resetAnimationStates();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gridDensity, selectedAlgorithm, allowDiagonals, weight, walls, start, goal]);
+
+  let telemetryStatus: TelemetryData['status'] = 'IDLE';
+  if (isPlaying) {
+    telemetryStatus = 'PATHING';
+  } else if (showPath) {
+    telemetryStatus = pathFound ? 'FINISHED' : 'NO_PATH';
+  }
+
+  const computeAndPrepareSimulation = () => {
+    if (
+      start[0] < 0 || start[0] >= numRows ||
+      start[1] < 0 || start[1] >= numCols ||
+      goal[0] < 0 || goal[0] >= numRows ||
+      goal[1] < 0 || goal[1] >= numCols
+    ) {
+      onAddLog('Start or goal coordinates are out of grid bounds. Adjusting to safe positions.', 'error');
+      setStart([1, 1]);
+      setGoal([numRows - 2, numCols - 2]);
+      return null;
+    }
+
+    const gridRepresentation = Array.from({ length: numRows }, (_, r) =>
+      Array.from({ length: numCols }, (_, c) => {
+        let type: CellType = 'empty';
+        if (r === start[0] && c === start[1]) type = 'start';
+        else if (r === goal[0] && c === goal[1]) type = 'goal';
+        else if (wallKeySet.has(`${r},${c}`)) type = 'wall';
+        return { r, c, type };
+      })
+    );
+
+    return runPathfinder(
+      selectedAlgorithm,
+      gridRepresentation,
+      start,
+      goal,
+      allowDiagonals,
+      weight,
+      numRows,
+      numCols
+    );
+  };
+
+  const startSimulation = () => {
+    resetAnimationStates();
+    onAddLog(`Starting pathfinding solver: ${selectedAlgorithm.toUpperCase()}...`, 'info');
+
+    const result = computeAndPrepareSimulation();
+    if (!result) return;
+
+    setVisitedVisualList(result.visited);
+    setSolvedPath(result.path);
+    setPathFound(result.found);
+    setSimTimeMs(result.timeMs);
+
+    if (result.visited.length === 0) {
+      setShowPath(true);
+      finishedLoggedRef.current = true;
+      if (result.found) {
+        onAddLog(`Solver complete in ${result.timeMs}ms. Start and goal occupy the same node.`, 'success');
+      } else {
+        onAddLog('Target route unattainable. No valid traversable corridor found.', 'error');
+      }
+      return;
+    }
+
+    setIsPlaying(true);
+    setIsPaused(false);
+    onAddLog(`Calculation complete in ${result.timeMs}ms. Commencing stepped playback...`, 'success');
+  };
+
+  const handlePlayPauseToggle = () => {
+    if (isPlaying) {
+      stopTimer();
+      setIsPlaying(false);
+      setIsPaused(true);
+      return;
+    }
+
+    // Resume if paused mid-animation
+    if (isPaused && animateIndex < visitedVisualList.length) {
+      setIsPaused(false);
+      setIsPlaying(true);
+      return;
+    }
+
+    startSimulation();
+  };
+
+  const handleStepForward = () => {
+    if (isPlaying) return;
+
+    if (visitedVisualList.length === 0 && !showPath) {
+      const result = computeAndPrepareSimulation();
+      if (!result) return;
+      setVisitedVisualList(result.visited);
+      setSolvedPath(result.path);
+      setPathFound(result.found);
+      setSimTimeMs(result.timeMs);
+      setIsPaused(true);
+      finishedLoggedRef.current = false;
+      if (result.visited.length === 0) {
+        setShowPath(true);
+      } else {
+        setAnimateIndex(1);
+      }
+      return;
+    }
+
+    if (animateIndex < visitedVisualList.length) {
+      setIsPaused(true);
+      setAnimateIndex((prev) => Math.min(prev + 1, visitedVisualList.length));
+    }
+  };
+
+  // Drive step index while playing
+  useEffect(() => {
+    if (!isPlaying) {
+      stopTimer();
+      return;
+    }
+
+    const delay = Math.max(4, Math.round(300 - (speed / 100) * 296));
+
+    animationIntervalRef.current = setInterval(() => {
+      setAnimateIndex((prev) => {
+        if (prev >= visitedVisualList.length) {
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, delay);
+
+    return stopTimer;
+  }, [isPlaying, visitedVisualList.length, speed]);
+
+  // Handle animation completion outside state updater (avoids StrictMode duplicate logs)
+  useEffect(() => {
+    if (
+      visitedVisualList.length > 0 &&
+      animateIndex >= visitedVisualList.length &&
+      !finishedLoggedRef.current
+    ) {
+      stopTimer();
+      setIsPlaying(false);
+      setIsPaused(false);
+      setShowPath(true);
+      finishedLoggedRef.current = true;
+
+      if (pathFound) {
+        onAddLog(
+          `Target route unlocked. Path length: ${solvedPath.length + 1} coordinate nodes traversed.`,
+          'success'
+        );
+      } else {
+        onAddLog(
+          'Target route unattainable. Obstruction density leaves no valid traversable corridor.',
+          'error'
+        );
+      }
+    }
+  }, [animateIndex, visitedVisualList.length, pathFound, solvedPath.length, onAddLog]);
+
+  const handleCellInteraction = (r: number, c: number) => {
+    if ((r === start[0] && c === start[1]) || (r === goal[0] && c === goal[1])) return;
+
+    if (drawMode === 'wall') {
+      if (!wallKeySet.has(`${r},${c}`)) {
+        setWalls([...walls, [r, c]]);
+      }
+    } else if (drawMode === 'erase') {
+      if (wallKeySet.has(`${r},${c}`)) {
+        setWalls(walls.filter(([wr, wc]) => !(wr === r && wc === c)));
+      }
+    } else if (drawMode === 'start') {
+      setStart([r, c]);
+      onAddLog(`Telemetry updated: Start coordinates set to [${r}, ${c}]`, 'info');
+      setDrawMode('wall');
+    } else if (drawMode === 'goal') {
+      setGoal([r, c]);
+      onAddLog(`Telemetry updated: Goal coordinates set to [${r}, ${c}]`, 'info');
+      setDrawMode('wall');
+    }
+  };
+
+  const handleClearBoard = () => {
+    setWalls([]);
+    resetAnimationStates();
+    onAddLog('Simulator grid cleared of all static walls.', 'warning');
+  };
+
+  // Status color helpers
+  const ledColorClass =
+    telemetryStatus === 'PATHING'
+      ? 'bg-yellow-400 animate-pulse shadow-[0_0_8px_yellow]'
+      : telemetryStatus === 'FINISHED'
+        ? 'bg-green-500 shadow-[0_0_8px_#5f5]'
+        : telemetryStatus === 'NO_PATH'
+          ? 'bg-red-500 shadow-[0_0_8px_#f55]'
+          : 'bg-[#2ae500] pulse-led';
+
+  const statusTextClass =
+    telemetryStatus === 'PATHING'
+      ? 'text-yellow-400'
+      : telemetryStatus === 'FINISHED'
+        ? 'text-green-400'
+        : telemetryStatus === 'NO_PATH'
+          ? 'text-red-400'
+          : 'text-white';
+
+  const canResume = isPaused && animateIndex < visitedVisualList.length;
+
+  return (
+    <div className="flex flex-col xl:flex-row flex-1 xl:flex-none xl:h-[calc(100vh-4rem)] xl:overflow-hidden min-w-0 min-h-0">
+      {/* LEFT SIDEBAR: Controls */}
+      <aside className="w-full xl:w-72 shrink-0 flex flex-col bg-[#0b0e14]/50 border-b xl:border-b-0 xl:border-r border-[#3b494b]/30 z-20 xl:h-full xl:overflow-y-auto">
+        <div className="p-4 flex flex-col gap-6">
+          {/* SELECT ALGORITHM */}
+          <div className="flex flex-col gap-2 border-b border-[#3b494b]/30 pb-4">
+            <div className="flex items-center gap-1.5 text-[#b9cacb]">
+              <GitFork className="w-4 h-4 text-[#00dbe9]" />
+              <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
+                Algorithm
+              </h3>
+            </div>
+
+            <div className="relative w-full">
+              <select
+                value={selectedAlgorithm}
+                onChange={(e) => setSelectedAlgorithm(e.target.value as AlgorithmType)}
+                className="w-full bg-[#1d2026] border border-[#3b494b] rounded-sm font-mono text-xs py-1.5 px-3 text-white focus:border-[#00dbe9] focus:outline-none cursor-pointer outline-none appearance-none"
+              >
+                <option value="astar">A* Search Optimizer</option>
+                <option value="dijkstra">Dijkstra&apos;s Shortest Path</option>
+                <option value="bfs">Breadth-First Explorer</option>
+                <option value="dfs">Depth-First Pathfinder</option>
+              </select>
+            </div>
+            <p className="text-[10px] font-mono text-[#b9cacb]/70 leading-tight">
+              {selectedAlgorithm === 'astar' && 'Heuristic: Octile/Manhattan. Optimal when Weight W = 1.0.'}
+              {selectedAlgorithm === 'dijkstra' && 'Uninformed cost-based search. Guarantees shortest path.'}
+              {selectedAlgorithm === 'bfs' && 'Unweighted explorer. Guarantees fewest-step path.'}
+              {selectedAlgorithm === 'dfs' && 'Deep-dive explorer. No shortest path guarantee.'}
+            </p>
+          </div>
+
+          {/* PARAMETERS */}
+          <div className="flex flex-col gap-3 border-b border-[#3b494b]/30 pb-4">
+            <div className="flex items-center gap-1.5 text-[#b9cacb]">
+              <Sliders className="w-4 h-4 text-[#00dbe9]" />
+              <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
+                Parameters
+              </h3>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] text-[#b9cacb]">Allow Diagonals</span>
+              <button
+                type="button"
+                aria-pressed={allowDiagonals}
+                onClick={() => setAllowDiagonals(!allowDiagonals)}
+                className={`w-10 h-5 rounded-full p-0.5 transition-colors duration-200 outline-none focus:outline-none ${
+                  allowDiagonals ? 'bg-[#00f0ff]' : 'bg-[#32353c]'
+                }`}
+              >
+                <div
+                  className={`w-4 h-4 rounded-full bg-white transition-transform duration-200 ${
+                    allowDiagonals ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] text-[#b9cacb]" title="Scales A* heuristic (1.0 = optimal)">
+                A* Weight (W):
+              </span>
+              <input
+                type="number"
+                min="1.0"
+                max="10.0"
+                step="0.5"
+                value={weight}
+                onChange={(e) => {
+                  const parsed = parseFloat(e.target.value);
+                  const clamped = Number.isNaN(parsed)
+                    ? 1.0
+                    : Math.min(10.0, Math.max(1.0, parsed));
+                  setWeight(clamped);
+                }}
+                className="w-16 bg-[#1d2026] border border-[#3b494b] rounded-sm font-mono text-center text-white py-0.5 focus:border-[#00dbe9] focus:outline-none text-[11px]"
+              />
+            </div>
+          </div>
+
+          {/* DRAW MODE */}
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-1.5 text-[#b9cacb]">
+              <PenTool className="w-4 h-4 text-[#00dbe9]" />
+              <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
+                Draw Mode
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setDrawMode('erase')}
+                className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
+                  drawMode === 'erase'
+                    ? 'border-[#00dbe9] bg-[#32353c]'
+                    : 'border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50'
+                }`}
+              >
+                <Eraser className="w-4 h-4 text-[#b9cacb] mb-1" />
+                <span className="font-mono text-[9px] uppercase tracking-wider">Erase</span>
+              </button>
+
+              <button
+                onClick={() => setDrawMode('wall')}
+                className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
+                  drawMode === 'wall'
+                    ? 'border-[#00dbe9] bg-[#32353c]'
+                    : 'border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50'
+                }`}
+              >
+                <div className="w-3.5 h-3.5 bg-[#32353c] border border-[#849495] rounded-sm mb-1" />
+                <span className="font-mono text-[9px] uppercase tracking-wider">Walls</span>
+              </button>
+
+              <button
+                onClick={() => setDrawMode('start')}
+                className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
+                  drawMode === 'start'
+                    ? 'border-[#2ff801] bg-[#0f6d00]/30 text-[#bfb]'
+                    : 'border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50'
+                }`}
+              >
+                <div className="w-3.5 h-3.5 bg-[#2ae500] border border-[#2ff801] rounded-sm mb-1" />
+                <span className="font-mono text-[9px] uppercase tracking-wider">Start</span>
+              </button>
+
+              <button
+                onClick={() => setDrawMode('goal')}
+                className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
+                  drawMode === 'goal'
+                    ? 'border-[#ffb4ab] bg-[#93000a]/30 text-[#fbb]'
+                    : 'border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50'
+                }`}
+              >
+                <div className="w-3.5 h-3.5 bg-[#ffb4ab] border border-[#ffdad6] rounded-sm mb-1" />
+                <span className="font-mono text-[9px] uppercase tracking-wider">Goal</span>
+              </button>
+            </div>
+
+            <button
+              onClick={handleClearBoard}
+              className="w-full mt-2 py-1.5 px-3 border border-[#3b494b] rounded-sm text-[#b9cacb] font-mono text-xs hover:bg-[#32353c] hover:text-white transition-colors flex items-center justify-center gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Clear Board
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* CENTRAL VIEWPORT */}
+      <main className="flex-1 min-w-0 relative flex flex-col bg-[#10131a] scanline bg-grid-pattern min-h-[460px] xl:min-h-0">
+        {/* Status Indicator */}
+        <div className="absolute top-4 left-4 z-10 flex gap-2">
+          <div className="bg-[#0b0e14]/90 backdrop-blur-md border border-[#3b494b]/40 rounded-sm px-3 py-1 flex items-center gap-2">
+            <div className={`w-2.5 h-2.5 rounded-full ${ledColorClass}`} />
+            <span className="font-mono text-xs text-[#b9cacb]">SYS_{telemetryStatus}</span>
+          </div>
+        </div>
+
+        {/* Grid Frame */}
+        <div
+          className="flex-1 overflow-auto no-scrollbar flex items-center justify-center p-4 pt-14 sm:p-6 sm:pt-14 pb-6 select-none"
+          onMouseUp={() => setIsMouseDown(false)}
+        >
+          <div className="relative bg-[#1d2026]/90 border border-[#3b494b]/50 p-1 shadow-[0_0_40px_rgba(0,0,0,0.6)] shrink-0">
+            <div
+              className="grid gap-[1px] bg-[#3b494b]/20"
+              style={{
+                gridTemplateColumns: `repeat(${numCols}, 18px)`,
+                gridTemplateRows: `repeat(${numRows}, 18px)`,
+              }}
+            >
+              {Array.from({ length: numRows }).map((_, r) =>
+                Array.from({ length: numCols }).map((_, c) => {
+                  let cellClass = 'bg-[#1d2026] hover:bg-[#00f0ff]/10';
+                  const cellKey = `${r},${c}`;
+
+                  if (r === start[0] && c === start[1]) {
+                    cellClass = 'cell-start';
+                  } else if (r === goal[0] && c === goal[1]) {
+                    cellClass = 'cell-goal';
+                  } else if (wallKeySet.has(cellKey)) {
+                    cellClass = 'cell-wall';
+                  } else if (pathKeySet.has(cellKey)) {
+                    cellClass = 'cell-path';
+                  } else if (visitedKeySet.has(cellKey)) {
+                    cellClass = 'cell-visited';
+                  }
+
+                  return (
+                    <div
+                      key={`${r}-${c}`}
+                      className={`w-[18px] h-[18px] border border-[#3b494b]/20 transition-colors duration-75 ${cellClass}`}
+                      onMouseDown={() => {
+                        setIsMouseDown(true);
+                        handleCellInteraction(r, c);
+                      }}
+                      onMouseEnter={() => {
+                        if (isMouseDown) {
+                          handleCellInteraction(r, c);
+                        }
+                      }}
+                    />
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* BOTTOM PLAYBACK CONTROLLER */}
+        <div className="min-h-16 py-2 bg-[#0b0e14]/90 backdrop-blur-md border-t border-[#3b494b]/30 w-full flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 shrink-0 z-20">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              onClick={handlePlayPauseToggle}
+              title={isPlaying ? 'Pause' : canResume ? 'Resume' : 'Run simulation'}
+              className="w-10 h-10 rounded-sm bg-[#00f0ff] text-[#00363a] flex items-center justify-center hover:bg-[#dbfcff] transition-all shadow-[0_0_15px_rgba(0,240,255,0.4)]"
+            >
+              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={handleStepForward}
+              disabled={isPlaying || (visitedVisualList.length > 0 && animateIndex >= visitedVisualList.length)}
+              className="w-8 h-8 rounded-sm border border-[#3b494b] text-[#b9cacb] flex items-center justify-center hover:bg-[#32353c] hover:text-white transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+              title="Step forward 1 node"
+            >
+              <SkipForward className="w-4 h-4" />
+            </button>
+            <button
+              onClick={resetAnimationStates}
+              disabled={visitedVisualList.length === 0 && !showPath}
+              className="w-8 h-8 rounded-sm border border-[#3b494b] text-[#b9cacb] flex items-center justify-center hover:bg-[#32353c] hover:text-white transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+              title="Clear path visualization"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3 flex-1 min-w-[140px] max-w-sm">
+            <Gauge className="w-4 h-4 text-[#b9cacb] shrink-0" />
+            <input
+              type="range"
+              min="1"
+              max="100"
+              value={speed}
+              onChange={(e) => setSpeed(parseInt(e.target.value, 10))}
+              className="w-full h-1 bg-[#32353c] rounded-full appearance-none cursor-pointer"
+            />
+            <span className="font-mono text-xs text-[#b9cacb] w-10 text-right">{speed}x</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Grid className="w-4 h-4 text-[#b9cacb]" />
+            <span className="font-mono text-xs text-[#b9cacb]">
+              Grid: {numRows}x{numCols}
+            </span>
+          </div>
+        </div>
+      </main>
+
+      {/* RIGHT SIDEBAR: Telemetry & logs */}
+      <aside className="w-full xl:w-80 shrink-0 flex flex-col bg-[#0b0e14]/50 border-t xl:border-t-0 xl:border-l border-[#3b494b]/30 z-20 xl:h-full min-h-0 p-4 gap-4 xl:overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[#3b494b]/30 pb-2">
+          <div className="flex items-center gap-1.5">
+            <TrendingUp className="w-4 h-4 text-[#00dbe9]" />
+            <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
+              [TELEMETRY_01]
+            </h2>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Status</span>
+            <span className={`font-mono text-sm font-bold ${statusTextClass}`}>
+              {telemetryStatus}
+            </span>
+          </div>
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Time</span>
+            <span className="font-mono text-sm text-[#00dbe9] font-bold">
+              {telemetryStatus === 'FINISHED' || telemetryStatus === 'NO_PATH'
+                ? `${simTimeMs} ms`
+                : '0.00 ms'}
+            </span>
+          </div>
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Path Length</span>
+            <span className="font-mono text-sm text-white font-bold">
+              {showPath && pathFound ? `${solvedPath.length + 1}` : '0'}
+            </span>
+          </div>
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Nodes Visited</span>
+            <span className="font-mono text-sm text-white font-bold">
+              {showPath
+                ? `${visitedVisualList.length}`
+                : isPlaying || isPaused
+                  ? `${animateIndex}`
+                  : '0'}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-col flex-1 min-h-[200px] max-h-64 xl:max-h-none border border-[#3b494b]/30 rounded-sm bg-[#0b0e14] overflow-hidden">
+          <div className="bg-[#32353c]/20 px-3 py-1.5 border-b border-[#3b494b]/30 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-1.5">
+              <Terminal className="w-3.5 h-3.5 text-[#b9cacb]" />
+              <span className="font-mono text-[10px] text-[#b9cacb] uppercase">System Log</span>
+            </div>
+            <button
+              onClick={onClearLogs}
+              className="text-[9px] font-mono text-[#b9cacb]/50 hover:text-white uppercase transition-colors"
+            >
+              Clear
+            </button>
+          </div>
+
+          <div className="p-3 font-mono text-[10px] space-y-2 overflow-y-auto flex-1 min-h-0 font-medium select-text">
+            {logs.map((log) => {
+              let colorClass = 'text-white';
+              if (log.type === 'success') colorClass = 'text-[#2ae500]';
+              else if (log.type === 'error') colorClass = 'text-[#ffb4ab]';
+              else if (log.type === 'warning') colorClass = 'text-[#ffcec8]';
+              else if (log.type === 'info') colorClass = 'text-[#00dbe9]';
+
+              return (
+                <div key={log.id} className="leading-normal">
+                  <span className="text-[#849495] mr-1">[{log.timestamp}]</span>
+                  <span className={colorClass}>&gt; {log.text}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
