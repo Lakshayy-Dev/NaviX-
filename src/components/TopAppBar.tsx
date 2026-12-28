@@ -51,7 +51,7 @@ export default function TopAppBar({
           </button>
 
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-sm bg-[#00dbe9]/15 border border-[#00dbe9]/80 flex items-center justify-center font-mono font-bold text-lg text-[#00f0ff]">
+            <div className="w-8 h-8 rounded-sm bg-[#00dbe9]/20 border border-[#00dbe9] flex items-center justify-center font-mono font-bold text-lg text-[#00f0ff] animate-pulse shadow-[0_0_12px_rgba(0,240,255,0.35)]">
               X
             </div>
             <span className="font-sans text-xl sm:text-2xl font-bold text-[#dbfcff] tracking-tighter">
