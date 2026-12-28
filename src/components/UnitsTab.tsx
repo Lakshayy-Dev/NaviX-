@@ -146,9 +146,9 @@ export default function UnitsTab({
   };
 
   // Create form fields
-  const defaultNextName = `UNIT_${String(units.length + 1).padStart(2, '0')}`;
+  const defaultNextName = `Unit ${String(units.length + 1).padStart(2, '0')}`;
   const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState('Precision Planning');
+  const [newRole, setNewRole] = useState('Warehouse AGV');
   const [newColor, setNewColor] = useState(
     UNIT_ACCENT_COLORS[units.length % UNIT_ACCENT_COLORS.length]
   );
@@ -161,8 +161,8 @@ export default function UnitsTab({
   const [editColor, setEditColor] = useState(UNIT_ACCENT_COLORS[0]);
 
   const openCreateModal = () => {
-    setNewName(`UNIT_${String(units.length + 1).padStart(2, '0')}`);
-    setNewRole('Precision Planning');
+    setNewName(`Unit ${String(units.length + 1).padStart(2, '0')}`);
+    setNewRole('Warehouse AGV');
     setNewColor(UNIT_ACCENT_COLORS[units.length % UNIT_ACCENT_COLORS.length]);
     setNewPresetId(DEFAULT_PRESETS[0].id);
     setShowCreateForm(true);
@@ -171,7 +171,7 @@ export default function UnitsTab({
   const handleCreateSubmit = () => {
     onAddUnit({
       name: newName.trim() || defaultNextName,
-      role: newRole.trim() || 'Precision Planning',
+      role: newRole.trim() || 'Warehouse AGV',
       accentColor: newColor,
       presetId: newPresetId,
     });
@@ -190,7 +190,7 @@ export default function UnitsTab({
     if (!trimmedName) return;
     onUpdateUnitMeta(unitId, {
       name: trimmedName,
-      role: editRole.trim() || 'Precision Planning',
+      role: editRole.trim() || 'Warehouse AGV',
       accentColor: editColor,
     });
     setEditingUnitId(null);
@@ -216,9 +216,9 @@ export default function UnitsTab({
         {/* Header */}
         <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#3b494b]/30 pb-4">
           <div>
-            <h1 className="font-sans text-2xl font-bold text-white">Fleet Units</h1>
+            <h1 className="font-sans text-2xl font-bold text-white">Units</h1>
             <p className="font-mono text-[11px] text-[#b9cacb]/80 mt-1">
-              Manage multiple independent AGV units — each with its own map, algorithm, settings, and system log.
+              Each unit keeps its own map, algorithm, settings, and log history.
             </p>
           </div>
 
@@ -269,7 +269,7 @@ export default function UnitsTab({
               <div className="flex items-center gap-2">
                 <Plus className="w-4 h-4 text-[#00dbe9]" />
                 <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
-                  Provision New AGV Unit
+                  New Unit
                 </h2>
               </div>
               <button
@@ -321,7 +321,7 @@ export default function UnitsTab({
 
               <div>
                 <label className="block font-mono text-[10px] text-[#b9cacb] uppercase mb-1">
-                  Starting Topology
+                  Starting Map
                 </label>
                 <select
                   value={newPresetId}
@@ -383,10 +383,10 @@ export default function UnitsTab({
           <span className="px-2.5 py-1 rounded bg-[#1d2026]/60 border border-[#3b494b]/30 text-[#b9cacb]">
             Active:{' '}
             <strong className="text-white">
-              [{units.find((u) => u.id === activeUnitId)?.name ?? '—'}]
+              {units.find((u) => u.id === activeUnitId)?.name ?? 'None'}
             </strong>
           </span>
-          <span>Changes auto-save to browser storage</span>
+          <span>Saved automatically in your browser</span>
         </div>
 
         {/* Unit Cards Grid */}
@@ -502,9 +502,9 @@ export default function UnitsTab({
                         </div>
                         <div className="min-w-0 flex-1">
                           <h3 className="font-sans font-semibold text-white text-base leading-tight truncate">
-                            [{unit.name}]
+                            {unit.name}
                           </h3>
-                          <p className="font-mono text-[10px] tracking-wider text-[#b9cacb]/70 uppercase truncate mt-0.5">
+                          <p className="font-mono text-[10px] text-[#b9cacb]/70 truncate mt-0.5">
                             {unit.role}
                           </p>
                         </div>
