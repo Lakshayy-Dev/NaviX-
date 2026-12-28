@@ -12,6 +12,7 @@ import {
   ChevronDown,
   Layers,
   Check,
+  Radar,
 } from 'lucide-react';
 
 interface SideNavBarProps {
@@ -188,6 +189,19 @@ export default function SideNavBar({
             >
               <Cpu className="w-4 h-4" />
               Simulator
+            </button>
+          </li>
+          <li>
+            <button
+              onClick={() => handleSelectTab('fleet')}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg font-mono text-xs font-bold tracking-wider uppercase transition-all duration-200 text-left ${
+                activeTab === 'fleet'
+                  ? 'bg-[#00f0ff]/15 text-[#00dbe9] border-r-4 border-[#00dbe9]'
+                  : 'text-[#b9cacb]/70 hover:bg-[#32353c]/30 hover:text-white'
+              }`}
+            >
+              <Radar className="w-4 h-4" />
+              Fleet View
             </button>
           </li>
           <li>

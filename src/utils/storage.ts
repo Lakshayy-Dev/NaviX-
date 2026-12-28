@@ -1,5 +1,5 @@
-import { LogEntry, PresetConfig, SavedState, UnitWorkspace } from '../types';
-import { BASE_GRID_DENSITY, DEFAULT_PRESETS } from './presets';
+import { AlgorithmType, LogEntry, PresetConfig, SavedState, SpeedMode, UnitWorkspace } from '../types';
+import { BASE_GRID_DENSITY, DEFAULT_PRESETS, scaleTopologyToDensity } from './presets';
 
 const STORAGE_KEY = 'navix_saved_states';
 const UNITS_STORAGE_KEY = 'navix_units_v1';
@@ -14,12 +14,23 @@ export const UNIT_ACCENT_COLORS = [
   '#c084fc', // Violet
 ];
 
+const isValidCoord = (value: unknown): value is [number, number] =>
+  Array.isArray(value) &&
+  value.length === 2 &&
+  typeof value[0] === 'number' &&
+  typeof value[1] === 'number' &&
+  Number.isFinite(value[0]) &&
+  Number.isFinite(value[1]);
+
+const sanitizeCoordList = (value: unknown): [number, number][] =>
+  Array.isArray(value) ? value.filter(isValidCoord).map(([r, c]) => [Math.round(r), Math.round(c)]) : [];
+
 export const createInitialUnitLogs = (unitName: string, presetName = 'Warehouse Layout'): LogEntry[] => {
   const timeStr = new Date().toTimeString().split(' ')[0];
   return [
     {
       id: `log_init_${Date.now()}_1`,
-      text: `Initiating ${unitName} orchestration module v2.4.0... OK`,
+      text: `Initiating ${unitName} orchestration module v2.5.0... OK`,
       type: 'info',
       timestamp: timeStr,
     },
@@ -59,6 +70,7 @@ export const createUnitWorkspace = (options?: {
     createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
     gridDensity: BASE_GRID_DENSITY,
     allowDiagonals: true,
+    penalizeTurns: false,
     weight: 1.0,
     speed: 50,
     selectedAlgorithm: 'astar',
@@ -66,7 +78,66 @@ export const createUnitWorkspace = (options?: {
     start: [preset.start[0], preset.start[1]],
     goal: [preset.goal[0], preset.goal[1]],
     walls: preset.walls.map(([r, c]) => [r, c] as [number, number]),
+    weights: (preset.weights ?? []).map(([r, c]) => [r, c] as [number, number]),
     logs: createInitialUnitLogs(name, preset.name),
+  };
+};
+
+const normalizeUnit = (raw: Partial<UnitWorkspace>, fallbackIdx: number): UnitWorkspace => {
+  const density = Math.max(15, Math.min(40, Math.round(raw.gridDensity || BASE_GRID_DENSITY)));
+  const algo: AlgorithmType =
+    raw.selectedAlgorithm === 'astar' ||
+    raw.selectedAlgorithm === 'dijkstra' ||
+    raw.selectedAlgorithm === 'bfs' ||
+    raw.selectedAlgorithm === 'dfs'
+      ? raw.selectedAlgorithm
+      : 'astar';
+
+  const scaled = scaleTopologyToDensity(
+    sanitizeCoordList(raw.walls),
+    isValidCoord(raw.start) ? raw.start : [5, 5],
+    isValidCoord(raw.goal) ? raw.goal : [density - 5, density - 5],
+    density,
+    density,
+    sanitizeCoordList(raw.weights)
+  );
+
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : `unit_${Date.now()}_${fallbackIdx}`,
+    name:
+      typeof raw.name === 'string' && raw.name.trim()
+        ? raw.name.trim().toUpperCase().slice(0, 24)
+        : `UNIT_${String(fallbackIdx + 1).padStart(2, '0')}`,
+    role:
+      typeof raw.role === 'string' && raw.role.trim()
+        ? raw.role.trim().slice(0, 32)
+        : 'Precision Planning',
+    accentColor:
+      typeof raw.accentColor === 'string' && raw.accentColor.startsWith('#')
+        ? raw.accentColor
+        : UNIT_ACCENT_COLORS[fallbackIdx % UNIT_ACCENT_COLORS.length],
+    createdAt:
+      typeof raw.createdAt === 'string'
+        ? raw.createdAt
+        : new Date().toISOString().replace('T', ' ').substring(0, 19),
+    gridDensity: density,
+    allowDiagonals: typeof raw.allowDiagonals === 'boolean' ? raw.allowDiagonals : true,
+    penalizeTurns: typeof raw.penalizeTurns === 'boolean' ? raw.penalizeTurns : false,
+    weight:
+      typeof raw.weight === 'number' && Number.isFinite(raw.weight)
+        ? Math.min(10, Math.max(1, raw.weight))
+        : 1.0,
+    speed:
+      typeof raw.speed === 'number' && Number.isFinite(raw.speed)
+        ? Math.min(100, Math.max(1, Math.round(raw.speed)))
+        : 50,
+    selectedAlgorithm: algo,
+    activePreset: typeof raw.activePreset === 'string' ? raw.activePreset : '',
+    start: scaled.start,
+    goal: scaled.goal,
+    walls: scaled.walls,
+    weights: scaled.weights,
+    logs: Array.isArray(raw.logs) ? raw.logs.slice(0, 150) : [],
   };
 };
 
@@ -75,13 +146,14 @@ export const loadUnitsFromStorage = (): { units: UnitWorkspace[]; activeUnitId: 
     const raw = localStorage.getItem(UNITS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.id && parsed[0]?.name) {
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const units = parsed.map((item, idx) => normalizeUnit(item, idx));
         const storedActiveId = localStorage.getItem(ACTIVE_UNIT_KEY);
         const validActiveId =
-          storedActiveId && parsed.some((u: UnitWorkspace) => u.id === storedActiveId)
+          storedActiveId && units.some((u) => u.id === storedActiveId)
             ? storedActiveId
-            : parsed[0].id;
-        return { units: parsed, activeUnitId: validActiveId };
+            : units[0].id;
+        return { units, activeUnitId: validActiveId };
       }
     }
   } catch {
@@ -119,7 +191,9 @@ export const getSavedStates = (): SavedState[] => {
   }
 };
 
-export const saveState = (newState: Omit<SavedState, 'id' | 'timestamp'>): { state: SavedState; persisted: boolean } => {
+export const saveState = (
+  newState: Omit<SavedState, 'id' | 'timestamp'>
+): { state: SavedState; persisted: boolean } => {
   const states = getSavedStates();
   const stateToSave: SavedState = {
     ...newState,
@@ -142,54 +216,135 @@ export const deleteState = (id: string): SavedState[] => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
   } catch {
-    // Ignore storage write failures in restricted environments
+    // Ignore storage write failures
   }
   return filtered;
 };
 
-const getInitialDefaultStates = (): SavedState[] => {
-  return [
-    {
-      id: 'auto_save_01',
-      name: 'Auto-Save_01',
-      timestamp: '2026-10-24 14:32:01',
-      gridDensity: 30,
-      speed: 'med',
-      start: [5, 5],
-      goal: [25, 25],
-      walls: [
-        [15, 5], [15, 6], [15, 7], [15, 8], [15, 9], [15, 10], [15, 11], [15, 12], [15, 13], [15, 14],
-        [6, 15], [7, 15], [8, 15], [9, 15], [10, 15], [11, 15], [12, 15], [13, 15], [14, 15], [15, 15],
-        [16, 15], [17, 15], [18, 15], [19, 15], [20, 15], [21, 15], [22, 15], [23, 15], [24, 15],
-      ],
-    },
-    {
-      id: 'manual_config_v2',
-      name: 'Manual_Config_V2',
-      timestamp: '2026-10-23 09:15:44',
-      gridDensity: 30,
-      speed: 'slow',
-      start: [2, 2],
-      goal: [27, 27],
-      walls: [
-        [5, 5], [5, 6], [5, 7], [6, 5], [7, 5],
-        [25, 23], [25, 24], [25, 25], [24, 25], [23, 25],
-      ],
-    },
-  ];
-};
+const getInitialDefaultStates = (): SavedState[] => [
+  {
+    id: 'auto_save_01',
+    name: 'Auto-Save_01',
+    timestamp: '2026-10-24 14:32:01',
+    gridDensity: 30,
+    speed: 'med',
+    start: [5, 5],
+    goal: [25, 25],
+    walls: [
+      [15, 5], [15, 6], [15, 7], [15, 8], [15, 9], [15, 10], [15, 11], [15, 12], [15, 13], [15, 14],
+      [6, 15], [7, 15], [8, 15], [9, 15], [10, 15], [11, 15], [12, 15], [13, 15], [14, 15], [15, 15],
+      [16, 15], [17, 15], [18, 15], [19, 15], [20, 15], [21, 15], [22, 15], [23, 15], [24, 15],
+    ],
+    weights: [],
+  },
+  {
+    id: 'manual_config_v2',
+    name: 'Manual_Config_V2',
+    timestamp: '2026-10-23 09:15:44',
+    gridDensity: 30,
+    speed: 'slow',
+    start: [2, 2],
+    goal: [27, 27],
+    walls: [
+      [5, 5], [5, 6], [5, 7], [6, 5], [7, 5],
+      [25, 23], [25, 24], [25, 25], [24, 25], [23, 25],
+    ],
+    weights: [],
+  },
+];
 
-export const exportStateAsJSON = (state: Omit<SavedState, 'id' | 'timestamp'>) => {
-  const jsonStr = JSON.stringify(state, null, 2);
+const downloadJSON = (payload: unknown, filename: string) => {
+  const jsonStr = JSON.stringify(payload, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `navix_config_${state.name ? state.name.toLowerCase().replace(/\s+/g, '_') : 'preset'}.json`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+};
+
+export const exportStateAsJSON = (state: Omit<SavedState, 'id' | 'timestamp'>) => {
+  downloadJSON(
+    state,
+    `navix_config_${state.name ? state.name.toLowerCase().replace(/\s+/g, '_') : 'preset'}.json`
+  );
+};
+
+export const exportUnitAsJSON = (unit: UnitWorkspace) => {
+  downloadJSON(
+    { navixUnitVersion: 1, ...unit },
+    `navix_unit_${unit.name.toLowerCase().replace(/[^a-z0-9_-]/g, '_')}.json`
+  );
+};
+
+export const parseImportedConfigJSON = (
+  text: string
+): Omit<SavedState, 'id' | 'timestamp'> | null => {
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const rawDensity =
+      typeof parsed.gridDensity === 'number' && Number.isFinite(parsed.gridDensity)
+        ? Math.round(parsed.gridDensity)
+        : BASE_GRID_DENSITY;
+    const density = Math.max(15, Math.min(40, rawDensity));
+    const speed: SpeedMode =
+      parsed.speed === 'slow' || parsed.speed === 'med' || parsed.speed === 'fast'
+        ? parsed.speed
+        : 'med';
+    const scaled = scaleTopologyToDensity(
+      sanitizeCoordList(parsed.walls),
+      isValidCoord(parsed.start) ? parsed.start : [5, 5],
+      isValidCoord(parsed.goal) ? parsed.goal : [density - 5, density - 5],
+      rawDensity,
+      density,
+      sanitizeCoordList(parsed.weights)
+    );
+    return {
+      name:
+        typeof parsed.name === 'string' && parsed.name.trim()
+          ? parsed.name.trim().slice(0, 32)
+          : 'Imported_Config',
+      gridDensity: density,
+      speed,
+      start: scaled.start,
+      goal: scaled.goal,
+      walls: scaled.walls,
+      weights: scaled.weights,
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const parseImportedUnitJSON = (
+  text: string,
+  fallbackIndex: number
+): UnitWorkspace | null => {
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const normalized = normalizeUnit(parsed, fallbackIndex);
+    // Assign a fresh unique ID so importing never collides with an existing unit
+    return {
+      ...normalized,
+      id: `unit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      logs: [
+        {
+          id: `log_import_${Date.now()}`,
+          text: `Imported unit configuration [${normalized.name}].`,
+          type: 'success' as const,
+          timestamp: new Date().toTimeString().split(' ')[0],
+        },
+        ...normalized.logs,
+      ].slice(0, 150),
+    };
+  } catch {
+    return null;
+  }
 };
 
 export const exportGridAsPNG = (
@@ -197,7 +352,8 @@ export const exportGridAsPNG = (
   walls: [number, number][],
   start: [number, number],
   goal: [number, number],
-  name = 'navix_grid'
+  name = 'navix_grid',
+  weights: [number, number][] = []
 ) => {
   const cellSize = 24;
   const gap = 1;
@@ -218,6 +374,7 @@ export const exportGridAsPNG = (
   ctx.fillRect(padding - 1, padding - 1, boardSize + 2, boardSize + 2);
 
   const wallSet = new Set(walls.map(([r, c]) => `${r},${c}`));
+  const weightSet = new Set(weights.map(([r, c]) => `${r},${c}`));
 
   for (let r = 0; r < gridDensity; r++) {
     for (let c = 0; c < gridDensity; c++) {
@@ -230,6 +387,8 @@ export const exportGridAsPNG = (
         ctx.fillStyle = '#ffb4ab';
       } else if (wallSet.has(`${r},${c}`)) {
         ctx.fillStyle = '#32353c';
+      } else if (weightSet.has(`${r},${c}`)) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
       } else {
         ctx.fillStyle = '#1d2026';
       }

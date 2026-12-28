@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Sliders, Save, Download, Trash2, Map, Plus, Info, Check } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Sliders, Save, Download, Upload, Trash2, Map, Plus, Info, Check } from 'lucide-react';
 import { SavedState, PresetConfig, SpeedMode } from '../types';
 import { BASE_GRID_DENSITY, DEFAULT_PRESETS, scaleTopologyToDensity } from '../utils/presets';
 import {
@@ -8,6 +8,7 @@ import {
   deleteState,
   exportStateAsJSON,
   exportGridAsPNG,
+  parseImportedConfigJSON,
 } from '../utils/storage';
 
 interface SettingsTabProps {
@@ -18,6 +19,8 @@ interface SettingsTabProps {
   setSpeed: (s: SpeedMode) => void;
   walls: [number, number][];
   setWalls: (w: [number, number][]) => void;
+  weights: [number, number][];
+  setWeights: (w: [number, number][]) => void;
   start: [number, number];
   setStart: (s: [number, number]) => void;
   goal: [number, number];
@@ -56,6 +59,18 @@ function PresetPreviewSVG({ preset }: { preset: PresetConfig }) {
           strokeOpacity="0.45"
         />
       ))}
+      {(preset.weights ?? []).map(([r, c]) => (
+        <rect
+          key={`w-${r}-${c}`}
+          x={c}
+          y={r}
+          width="0.92"
+          height="0.92"
+          rx="0.1"
+          fill="#f59e0b"
+          fillOpacity="0.45"
+        />
+      ))}
       <rect x={preset.start[1]} y={preset.start[0]} width="1.1" height="1.1" rx="0.2" fill="#2ae500" />
       <rect x={preset.goal[1]} y={preset.goal[0]} width="1.1" height="1.1" rx="0.2" fill="#ffb4ab" />
     </svg>
@@ -70,6 +85,8 @@ export default function SettingsTab({
   setSpeed,
   walls,
   setWalls,
+  weights,
+  setWeights,
   start,
   setStart,
   goal,
@@ -82,15 +99,29 @@ export default function SettingsTab({
   const [savedStates, setSavedStates] = useState<SavedState[]>(getSavedStates());
   const [newStateName, setNewStateName] = useState<string>('');
   const [showSaveDialog, setShowSaveDialog] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleLoadPreset = (preset: PresetConfig) => {
     const scaled =
       gridDensity === BASE_GRID_DENSITY
-        ? { walls: preset.walls, start: preset.start, goal: preset.goal }
-        : scaleTopologyToDensity(preset.walls, preset.start, preset.goal, BASE_GRID_DENSITY, gridDensity);
+        ? {
+            walls: preset.walls,
+            weights: preset.weights ?? [],
+            start: preset.start,
+            goal: preset.goal,
+          }
+        : scaleTopologyToDensity(
+            preset.walls,
+            preset.start,
+            preset.goal,
+            BASE_GRID_DENSITY,
+            gridDensity,
+            preset.weights ?? []
+          );
 
     setActivePreset(preset.id);
     setWalls(scaled.walls);
+    setWeights(scaled.weights);
     setStart(scaled.start);
     setGoal(scaled.goal);
     onAddLog(
@@ -110,6 +141,7 @@ export default function SettingsTab({
       gridDensity,
       speed,
       walls,
+      weights,
       start,
       goal,
     });
@@ -131,11 +163,13 @@ export default function SettingsTab({
       state.start || [1, 1],
       state.goal || [safeDensity - 2, safeDensity - 2],
       state.gridDensity || BASE_GRID_DENSITY,
-      safeDensity
+      safeDensity,
+      state.weights || []
     );
     onApplyDensityDirect(safeDensity);
     setSpeed(state.speed || 'med');
     setWalls(scaled.walls);
+    setWeights(scaled.weights);
     setStart(scaled.start);
     setGoal(scaled.goal);
     setActivePreset('');
@@ -150,7 +184,7 @@ export default function SettingsTab({
 
   const handleExportFile = () => {
     if (exportFormat === 'png') {
-      exportGridAsPNG(gridDensity, walls, start, goal, activePreset || 'navix_grid');
+      exportGridAsPNG(gridDensity, walls, start, goal, activePreset || 'navix_grid', weights);
       onAddLog(`Exported ${gridDensity}x${gridDensity} grid snapshot as .PNG.`, 'success');
       return;
     }
@@ -160,10 +194,38 @@ export default function SettingsTab({
       gridDensity,
       speed,
       walls,
+      weights,
       start,
       goal,
     });
     onAddLog('Exported simulation configuration as .JSON.', 'info');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = parseImportedConfigJSON(text);
+      if (!imported) {
+        onAddLog('Invalid .JSON config file. Check format and try again.', 'error');
+        return;
+      }
+      onApplyDensityDirect(imported.gridDensity);
+      setSpeed(imported.speed);
+      setWalls(imported.walls);
+      setWeights(imported.weights ?? []);
+      setStart(imported.start);
+      setGoal(imported.goal);
+      setActivePreset('');
+      onAddLog(
+        `Imported configuration "${imported.name}" (${imported.gridDensity}x${imported.gridDensity}).`,
+        'success'
+      );
+    } catch {
+      onAddLog('Failed to read selected file.', 'error');
+    }
   };
 
   return (
@@ -285,13 +347,29 @@ export default function SettingsTab({
                     </label>
                   </div>
 
-                  <button
-                    onClick={handleExportFile}
-                    className="w-full mt-4 flex items-center justify-center gap-2 border border-[#3b494b] py-2 font-mono text-xs font-bold uppercase tracking-wider rounded-sm text-[#00dbe9] hover:bg-[#32353c] hover:text-white transition-all shadow-[0_0_10px_rgba(0,219,233,0.1)]"
-                  >
-                    <Download className="w-4 h-4" />
-                    Export {exportFormat.toUpperCase()}
-                  </button>
+                  <div className="grid grid-cols-2 gap-2 mt-4">
+                    <button
+                      onClick={handleExportFile}
+                      className="flex items-center justify-center gap-2 border border-[#3b494b] py-2 font-mono text-xs font-bold uppercase tracking-wider rounded-sm text-[#00dbe9] hover:bg-[#32353c] hover:text-white transition-all shadow-[0_0_10px_rgba(0,219,233,0.1)]"
+                    >
+                      <Download className="w-4 h-4" />
+                      Export {exportFormat.toUpperCase()}
+                    </button>
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center justify-center gap-2 border border-[#3b494b] py-2 font-mono text-xs font-bold uppercase tracking-wider rounded-sm text-[#b9cacb] hover:border-[#00dbe9] hover:text-white transition-all"
+                    >
+                      <Upload className="w-4 h-4" />
+                      Import JSON
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleImportFile}
+                      className="hidden"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

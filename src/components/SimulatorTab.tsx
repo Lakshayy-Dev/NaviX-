@@ -1,10 +1,32 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  GitFork, Sliders, Eraser, PenTool, Play, Pause, SkipForward,
-  RotateCcw, Gauge, TrendingUp, Terminal, Trash2, Grid
+  GitFork,
+  Sliders,
+  Eraser,
+  PenTool,
+  Play,
+  Pause,
+  SkipForward,
+  RotateCcw,
+  Gauge,
+  TrendingUp,
+  Terminal,
+  Trash2,
+  Grid,
+  Undo2,
+  Redo2,
+  Shuffle,
+  AlertTriangle,
 } from 'lucide-react';
-import { AlgorithmType, CellType, DrawMode, TelemetryData, LogEntry } from '../types';
-import { runPathfinder } from '../utils/pathfinding';
+import {
+  AlgorithmType,
+  CellType,
+  DrawMode,
+  MazeType,
+  TelemetryData,
+  LogEntry,
+} from '../types';
+import { runPathfinder, TERRAIN_WEIGHT_COST } from '../utils/pathfinding';
 
 interface SimulatorTabProps {
   unitId: string;
@@ -13,6 +35,8 @@ interface SimulatorTabProps {
   gridDensity: number;
   allowDiagonals: boolean;
   setAllowDiagonals: (b: boolean) => void;
+  penalizeTurns: boolean;
+  setPenalizeTurns: (b: boolean) => void;
   weight: number;
   setWeight: (w: number) => void;
   speed: number;
@@ -21,10 +45,18 @@ interface SimulatorTabProps {
   setSelectedAlgorithm: (a: AlgorithmType) => void;
   walls: [number, number][];
   setWalls: (w: [number, number][]) => void;
+  weights: [number, number][];
+  setWeights: (w: [number, number][]) => void;
   start: [number, number];
   setStart: (s: [number, number]) => void;
   goal: [number, number];
   setGoal: (g: [number, number]) => void;
+  onGenerateMaze: (type: MazeType) => void;
+  onCommitHistory: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
   onAddLog: (text: string, type?: LogEntry['type']) => void;
   logs: LogEntry[];
   onClearLogs: () => void;
@@ -37,6 +69,8 @@ export default function SimulatorTab({
   gridDensity,
   allowDiagonals,
   setAllowDiagonals,
+  penalizeTurns,
+  setPenalizeTurns,
   weight,
   setWeight,
   speed,
@@ -45,18 +79,28 @@ export default function SimulatorTab({
   setSelectedAlgorithm,
   walls,
   setWalls,
+  weights,
+  setWeights,
   start,
   setGoal,
   setStart,
   goal,
+  onGenerateMaze,
+  onCommitHistory,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
   onAddLog,
   logs,
   onClearLogs,
 }: SimulatorTabProps) {
   const [drawMode, setDrawMode] = useState<DrawMode>('wall');
+  const [selectedMaze, setSelectedMaze] = useState<MazeType>('backtracker');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(false);
-  const [isMouseDown, setIsMouseDown] = useState<boolean>(false);
+  const isPointerDownRef = useRef<boolean>(false);
+  const lastPaintedCellRef = useRef<string>('');
 
   // Animation state
   const [visitedVisualList, setVisitedVisualList] = useState<{ r: number; c: number }[]>([]);
@@ -65,6 +109,8 @@ export default function SimulatorTab({
   const [solvedPath, setSolvedPath] = useState<{ r: number; c: number }[]>([]);
   const [pathFound, setPathFound] = useState<boolean>(false);
   const [simTimeMs, setSimTimeMs] = useState<number>(0);
+  const [pathTurns, setPathTurns] = useState<number>(0);
+  const [pathCost, setPathCost] = useState<number>(0);
 
   const animationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const finishedLoggedRef = useRef<boolean>(false);
@@ -72,12 +118,9 @@ export default function SimulatorTab({
   const numRows = gridDensity;
   const numCols = gridDensity;
 
-  const wallKeySet = useMemo(
-    () => new Set(walls.map(([r, c]) => `${r},${c}`)),
-    [walls]
-  );
+  const wallKeySet = useMemo(() => new Set(walls.map(([r, c]) => `${r},${c}`)), [walls]);
+  const weightKeySet = useMemo(() => new Set(weights.map(([r, c]) => `${r},${c}`)), [weights]);
 
-  // O(1) lookup sets for cell rendering instead of O(N) findIndex/some per cell
   const visitedKeySet = useMemo(() => {
     const set = new Set<string>();
     const limit = Math.min(animateIndex, visitedVisualList.length);
@@ -109,21 +152,30 @@ export default function SimulatorTab({
     setShowPath(false);
     setSolvedPath([]);
     setPathFound(false);
+    setPathTurns(0);
+    setPathCost(0);
     finishedLoggedRef.current = false;
   };
 
-  // Release drag state even when mouseup happens outside the grid
+  // Release pointer state globally
   useEffect(() => {
-    const handleGlobalMouseUp = () => setIsMouseDown(false);
-    window.addEventListener('mouseup', handleGlobalMouseUp);
-    return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
+    const handleGlobalPointerUp = () => {
+      isPointerDownRef.current = false;
+      lastPaintedCellRef.current = '';
+    };
+    window.addEventListener('pointerup', handleGlobalPointerUp);
+    window.addEventListener('pointercancel', handleGlobalPointerUp);
+    return () => {
+      window.removeEventListener('pointerup', handleGlobalPointerUp);
+      window.removeEventListener('pointercancel', handleGlobalPointerUp);
+    };
   }, []);
 
   // Reset visualization when unit or grid/algorithm parameters change
   useEffect(() => {
     resetAnimationStates();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unitId, gridDensity, selectedAlgorithm, allowDiagonals, weight, walls, start, goal]);
+  }, [unitId, gridDensity, selectedAlgorithm, allowDiagonals, penalizeTurns, weight, walls, weights, start, goal]);
 
   let telemetryStatus: TelemetryData['status'] = 'IDLE';
   if (isPlaying) {
@@ -151,6 +203,7 @@ export default function SimulatorTab({
         if (r === start[0] && c === start[1]) type = 'start';
         else if (r === goal[0] && c === goal[1]) type = 'goal';
         else if (wallKeySet.has(`${r},${c}`)) type = 'wall';
+        else if (weightKeySet.has(`${r},${c}`)) type = 'weight';
         return { r, c, type };
       })
     );
@@ -163,7 +216,8 @@ export default function SimulatorTab({
       allowDiagonals,
       weight,
       numRows,
-      numCols
+      numCols,
+      { penalizeTurns }
     );
   };
 
@@ -178,6 +232,8 @@ export default function SimulatorTab({
     setSolvedPath(result.path);
     setPathFound(result.found);
     setSimTimeMs(result.timeMs);
+    setPathTurns(result.turns);
+    setPathCost(result.pathCost);
 
     if (result.visited.length === 0) {
       setShowPath(true);
@@ -202,14 +258,11 @@ export default function SimulatorTab({
       setIsPaused(true);
       return;
     }
-
-    // Resume if paused mid-animation
     if (isPaused && animateIndex < visitedVisualList.length) {
       setIsPaused(false);
       setIsPlaying(true);
       return;
     }
-
     startSimulation();
   };
 
@@ -223,6 +276,8 @@ export default function SimulatorTab({
       setSolvedPath(result.path);
       setPathFound(result.found);
       setSimTimeMs(result.timeMs);
+      setPathTurns(result.turns);
+      setPathCost(result.pathCost);
       setIsPaused(true);
       finishedLoggedRef.current = false;
       if (result.visited.length === 0) {
@@ -239,28 +294,20 @@ export default function SimulatorTab({
     }
   };
 
-  // Drive step index while playing
+  // Drive playback timer
   useEffect(() => {
     if (!isPlaying) {
       stopTimer();
       return;
     }
-
     const delay = Math.max(4, Math.round(300 - (speed / 100) * 296));
-
     animationIntervalRef.current = setInterval(() => {
-      setAnimateIndex((prev) => {
-        if (prev >= visitedVisualList.length) {
-          return prev;
-        }
-        return prev + 1;
-      });
+      setAnimateIndex((prev) => (prev >= visitedVisualList.length ? prev : prev + 1));
     }, delay);
-
     return stopTimer;
   }, [isPlaying, visitedVisualList.length, speed]);
 
-  // Handle animation completion outside state updater (avoids StrictMode duplicate logs)
+  // Handle animation completion outside updater
   useEffect(() => {
     if (
       visitedVisualList.length > 0 &&
@@ -275,7 +322,7 @@ export default function SimulatorTab({
 
       if (pathFound) {
         onAddLog(
-          `Target route unlocked. Path length: ${solvedPath.length + 1} coordinate nodes traversed.`,
+          `Route locked: ${solvedPath.length + 1} nodes, cost ${pathCost}, ${pathTurns} turns.`,
           'success'
         );
       } else {
@@ -285,18 +332,78 @@ export default function SimulatorTab({
         );
       }
     }
-  }, [animateIndex, visitedVisualList.length, pathFound, solvedPath.length, onAddLog]);
+  }, [animateIndex, visitedVisualList.length, pathFound, solvedPath.length, pathCost, pathTurns, onAddLog]);
+
+  // Keyboard shortcuts (Space, S, R, Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (canRedo) onRedo();
+        } else if (canUndo) {
+          onUndo();
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        if (canRedo) onRedo();
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handlePlayPauseToggle();
+      } else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        handleStepForward();
+      } else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        resetAnimationStates();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
 
   const handleCellInteraction = (r: number, c: number) => {
     if ((r === start[0] && c === start[1]) || (r === goal[0] && c === goal[1])) return;
+    const key = `${r},${c}`;
 
     if (drawMode === 'wall') {
-      if (!wallKeySet.has(`${r},${c}`)) {
+      if (!wallKeySet.has(key)) {
         setWalls([...walls, [r, c]]);
       }
-    } else if (drawMode === 'erase') {
-      if (wallKeySet.has(`${r},${c}`)) {
+      if (weightKeySet.has(key)) {
+        setWeights(weights.filter(([wr, wc]) => !(wr === r && wc === c)));
+      }
+    } else if (drawMode === 'weight') {
+      if (!weightKeySet.has(key)) {
+        setWeights([...weights, [r, c]]);
+      }
+      if (wallKeySet.has(key)) {
         setWalls(walls.filter(([wr, wc]) => !(wr === r && wc === c)));
+      }
+    } else if (drawMode === 'erase') {
+      if (wallKeySet.has(key)) {
+        setWalls(walls.filter(([wr, wc]) => !(wr === r && wc === c)));
+      }
+      if (weightKeySet.has(key)) {
+        setWeights(weights.filter(([wr, wc]) => !(wr === r && wc === c)));
       }
     } else if (drawMode === 'start') {
       setStart([r, c]);
@@ -309,13 +416,27 @@ export default function SimulatorTab({
     }
   };
 
-  const handleClearBoard = () => {
-    setWalls([]);
-    resetAnimationStates();
-    onAddLog('Simulator grid cleared of all static walls.', 'warning');
+  const handlePointerMoveOnGrid = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPointerDownRef.current) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    if (!el) return;
+    const rowAttr = el.dataset.row;
+    const colAttr = el.dataset.col;
+    if (rowAttr === undefined || colAttr === undefined) return;
+    const k = `${rowAttr},${colAttr}`;
+    if (k === lastPaintedCellRef.current) return;
+    lastPaintedCellRef.current = k;
+    handleCellInteraction(Number(rowAttr), Number(colAttr));
   };
 
-  // Status color helpers
+  const handleClearBoard = () => {
+    onCommitHistory();
+    setWalls([]);
+    setWeights([]);
+    resetAnimationStates();
+    onAddLog('Simulator grid cleared of all walls and slow zones.', 'warning');
+  };
+
   const ledColorClass =
     telemetryStatus === 'PATHING'
       ? 'bg-yellow-400 animate-pulse shadow-[0_0_8px_yellow]'
@@ -340,7 +461,7 @@ export default function SimulatorTab({
     <div className="flex flex-col xl:flex-row flex-1 xl:flex-none xl:h-[calc(100vh-4rem)] xl:overflow-hidden min-w-0 min-h-0">
       {/* LEFT SIDEBAR: Controls */}
       <aside className="w-full xl:w-72 shrink-0 flex flex-col bg-[#0b0e14]/50 border-b xl:border-b-0 xl:border-r border-[#3b494b]/30 z-20 xl:h-full xl:overflow-y-auto">
-        <div className="p-4 flex flex-col gap-6">
+        <div className="p-4 flex flex-col gap-5">
           {/* SELECT ALGORITHM */}
           <div className="flex flex-col gap-2 border-b border-[#3b494b]/30 pb-4">
             <div className="flex items-center gap-1.5 text-[#b9cacb]">
@@ -350,22 +471,20 @@ export default function SimulatorTab({
               </h3>
             </div>
 
-            <div className="relative w-full">
-              <select
-                value={selectedAlgorithm}
-                onChange={(e) => setSelectedAlgorithm(e.target.value as AlgorithmType)}
-                className="w-full bg-[#1d2026] border border-[#3b494b] rounded-sm font-mono text-xs py-1.5 px-3 text-white focus:border-[#00dbe9] focus:outline-none cursor-pointer outline-none appearance-none"
-              >
-                <option value="astar">A* Search Optimizer</option>
-                <option value="dijkstra">Dijkstra&apos;s Shortest Path</option>
-                <option value="bfs">Breadth-First Explorer</option>
-                <option value="dfs">Depth-First Pathfinder</option>
-              </select>
-            </div>
+            <select
+              value={selectedAlgorithm}
+              onChange={(e) => setSelectedAlgorithm(e.target.value as AlgorithmType)}
+              className="w-full bg-[#1d2026] border border-[#3b494b] rounded-sm font-mono text-xs py-1.5 px-3 text-white focus:border-[#00dbe9] focus:outline-none cursor-pointer"
+            >
+              <option value="astar">A* Search Optimizer</option>
+              <option value="dijkstra">Dijkstra&apos;s Shortest Path</option>
+              <option value="bfs">Breadth-First Explorer</option>
+              <option value="dfs">Depth-First Pathfinder</option>
+            </select>
             <p className="text-[10px] font-mono text-[#b9cacb]/70 leading-tight">
-              {selectedAlgorithm === 'astar' && 'Heuristic: Octile/Manhattan. Optimal when Weight W = 1.0.'}
-              {selectedAlgorithm === 'dijkstra' && 'Uninformed cost-based search. Guarantees shortest path.'}
-              {selectedAlgorithm === 'bfs' && 'Unweighted explorer. Guarantees fewest-step path.'}
+              {selectedAlgorithm === 'astar' && 'Heuristic search. Optimal when Weight W = 1.0.'}
+              {selectedAlgorithm === 'dijkstra' && 'Cost-aware search. Detours around slow zones.'}
+              {selectedAlgorithm === 'bfs' && 'Unweighted explorer. Ignores slow-zone costs.'}
               {selectedAlgorithm === 'dfs' && 'Deep-dive explorer. No shortest path guarantee.'}
             </p>
           </div>
@@ -385,7 +504,7 @@ export default function SimulatorTab({
                 type="button"
                 aria-pressed={allowDiagonals}
                 onClick={() => setAllowDiagonals(!allowDiagonals)}
-                className={`w-10 h-5 rounded-full p-0.5 transition-colors duration-200 outline-none focus:outline-none ${
+                className={`w-10 h-5 rounded-full p-0.5 transition-colors duration-200 outline-none ${
                   allowDiagonals ? 'bg-[#00f0ff]' : 'bg-[#32353c]'
                 }`}
               >
@@ -398,7 +517,33 @@ export default function SimulatorTab({
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] text-[#b9cacb]" title="Scales A* heuristic (1.0 = optimal)">
+              <span
+                className="font-mono text-[11px] text-[#b9cacb]"
+                title="Adds +0.5 cost per direction change in A* and Dijkstra"
+              >
+                Penalize Turns
+              </span>
+              <button
+                type="button"
+                aria-pressed={penalizeTurns}
+                onClick={() => setPenalizeTurns(!penalizeTurns)}
+                className={`w-10 h-5 rounded-full p-0.5 transition-colors duration-200 outline-none ${
+                  penalizeTurns ? 'bg-[#00f0ff]' : 'bg-[#32353c]'
+                }`}
+              >
+                <div
+                  className={`w-4 h-4 rounded-full bg-white transition-transform duration-200 ${
+                    penalizeTurns ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span
+                className="font-mono text-[11px] text-[#b9cacb]"
+                title="Scales A* heuristic (1.0 = optimal)"
+              >
                 A* Weight (W):
               </span>
               <input
@@ -420,15 +565,62 @@ export default function SimulatorTab({
           </div>
 
           {/* DRAW MODE */}
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-1.5 text-[#b9cacb]">
-              <PenTool className="w-4 h-4 text-[#00dbe9]" />
-              <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
-                Draw Mode
-              </h3>
+          <div className="flex flex-col gap-3 border-b border-[#3b494b]/30 pb-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-[#b9cacb]">
+                <PenTool className="w-4 h-4 text-[#00dbe9]" />
+                <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
+                  Draw Mode
+                </h3>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={onUndo}
+                  disabled={!canUndo}
+                  title="Undo (Ctrl+Z)"
+                  className="p-1 rounded-sm border border-[#3b494b]/60 text-[#b9cacb] hover:text-[#00f0ff] hover:border-[#00dbe9] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={onRedo}
+                  disabled={!canRedo}
+                  title="Redo (Ctrl+Y)"
+                  className="p-1 rounded-sm border border-[#3b494b]/60 text-[#b9cacb] hover:text-[#00f0ff] hover:border-[#00dbe9] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setDrawMode('wall')}
+                className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
+                  drawMode === 'wall'
+                    ? 'border-[#00dbe9] bg-[#32353c]'
+                    : 'border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50'
+                }`}
+              >
+                <div className="w-3.5 h-3.5 bg-[#32353c] border border-[#849495] rounded-sm mb-1" />
+                <span className="font-mono text-[9px] uppercase tracking-wider">Walls</span>
+              </button>
+
+              <button
+                onClick={() => setDrawMode('weight')}
+                title={`Weighted slow zone (cost ${TERRAIN_WEIGHT_COST}x)`}
+                className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
+                  drawMode === 'weight'
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 mb-1" />
+                <span className="font-mono text-[9px] uppercase tracking-wider">
+                  Slow ({TERRAIN_WEIGHT_COST}×)
+                </span>
+              </button>
+
               <button
                 onClick={() => setDrawMode('erase')}
                 className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
@@ -442,15 +634,11 @@ export default function SimulatorTab({
               </button>
 
               <button
-                onClick={() => setDrawMode('wall')}
-                className={`flex flex-col items-center justify-center p-2 rounded-sm border transition-all ${
-                  drawMode === 'wall'
-                    ? 'border-[#00dbe9] bg-[#32353c]'
-                    : 'border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50'
-                }`}
+                onClick={handleClearBoard}
+                className="flex flex-col items-center justify-center p-2 rounded-sm border border-[#3b494b]/60 bg-[#1d2026]/40 hover:bg-[#32353c]/50 hover:text-red-300 transition-all text-[#b9cacb]"
               >
-                <div className="w-3.5 h-3.5 bg-[#32353c] border border-[#849495] rounded-sm mb-1" />
-                <span className="font-mono text-[9px] uppercase tracking-wider">Walls</span>
+                <Trash2 className="w-3.5 h-3.5 mb-1" />
+                <span className="font-mono text-[9px] uppercase tracking-wider">Clear</span>
               </button>
 
               <button
@@ -477,14 +665,42 @@ export default function SimulatorTab({
                 <span className="font-mono text-[9px] uppercase tracking-wider">Goal</span>
               </button>
             </div>
+          </div>
 
-            <button
-              onClick={handleClearBoard}
-              className="w-full mt-2 py-1.5 px-3 border border-[#3b494b] rounded-sm text-[#b9cacb] font-mono text-xs hover:bg-[#32353c] hover:text-white transition-colors flex items-center justify-center gap-1.5"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Clear Board
-            </button>
+          {/* MAZE GENERATORS */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-1.5 text-[#b9cacb]">
+              <Shuffle className="w-4 h-4 text-[#00dbe9]" />
+              <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
+                Maze Generator
+              </h3>
+            </div>
+            <div className="flex gap-2">
+              <select
+                value={selectedMaze}
+                onChange={(e) => setSelectedMaze(e.target.value as MazeType)}
+                className="flex-1 min-w-0 bg-[#1d2026] border border-[#3b494b] rounded-sm font-mono text-[11px] py-1.5 px-2 text-white focus:border-[#00dbe9] focus:outline-none cursor-pointer"
+              >
+                <option value="backtracker">Backtracker</option>
+                <option value="division">Division Rooms</option>
+                <option value="spiral">Spiral Corridor</option>
+                <option value="random">Random Noise</option>
+              </select>
+              <button
+                onClick={() => onGenerateMaze(selectedMaze)}
+                className="px-3 py-1.5 rounded-sm bg-[#00dbe9]/15 border border-[#00dbe9]/60 text-[#00dbe9] font-mono text-[10px] font-bold uppercase hover:bg-[#00dbe9] hover:text-[#002022] transition-colors shrink-0"
+              >
+                Build
+              </button>
+            </div>
+          </div>
+
+          {/* SHORTCUT HINT */}
+          <div className="hidden sm:block text-[9px] font-mono text-[#849495] leading-relaxed border-t border-[#3b494b]/20 pt-3">
+            Keys: <kbd className="text-[#b9cacb]">Space</kbd> Play/Pause ·{' '}
+            <kbd className="text-[#b9cacb]">S</kbd> Step ·{' '}
+            <kbd className="text-[#b9cacb]">R</kbd> Clear ·{' '}
+            <kbd className="text-[#b9cacb]">Ctrl+Z/Y</kbd> Undo/Redo
           </div>
         </div>
       </aside>
@@ -500,11 +716,11 @@ export default function SimulatorTab({
         </div>
 
         {/* Grid Frame */}
-        <div
-          className="flex-1 overflow-auto no-scrollbar flex items-center justify-center p-4 pt-14 sm:p-6 sm:pt-14 pb-6 select-none"
-          onMouseUp={() => setIsMouseDown(false)}
-        >
-          <div className="relative bg-[#1d2026]/90 border border-[#3b494b]/50 p-1 shadow-[0_0_40px_rgba(0,0,0,0.6)] shrink-0">
+        <div className="flex-1 overflow-auto no-scrollbar flex items-center justify-center p-4 pt-14 sm:p-6 sm:pt-14 pb-6 select-none">
+          <div
+            className="relative bg-[#1d2026]/90 border border-[#3b494b]/50 p-1 shadow-[0_0_40px_rgba(0,0,0,0.6)] shrink-0 touch-none"
+            onPointerMove={handlePointerMoveOnGrid}
+          >
             <div
               className="grid gap-[1px] bg-[#3b494b]/20"
               style={{
@@ -514,8 +730,9 @@ export default function SimulatorTab({
             >
               {Array.from({ length: numRows }).map((_, r) =>
                 Array.from({ length: numCols }).map((_, c) => {
-                  let cellClass = 'bg-[#1d2026] hover:bg-[#00f0ff]/10';
                   const cellKey = `${r},${c}`;
+                  let cellClass = 'bg-[#1d2026] hover:bg-[#00f0ff]/10';
+                  const isWeighted = weightKeySet.has(cellKey);
 
                   if (r === start[0] && c === start[1]) {
                     cellClass = 'cell-start';
@@ -524,23 +741,25 @@ export default function SimulatorTab({
                   } else if (wallKeySet.has(cellKey)) {
                     cellClass = 'cell-wall';
                   } else if (pathKeySet.has(cellKey)) {
-                    cellClass = 'cell-path';
+                    cellClass = isWeighted ? 'cell-path-weight' : 'cell-path';
                   } else if (visitedKeySet.has(cellKey)) {
-                    cellClass = 'cell-visited';
+                    cellClass = isWeighted ? 'cell-weight ring-1 ring-inset ring-[#00dbe9]/60' : 'cell-visited';
+                  } else if (isWeighted) {
+                    cellClass = 'cell-weight';
                   }
 
                   return (
                     <div
                       key={`${r}-${c}`}
+                      data-row={r}
+                      data-col={c}
                       className={`w-[18px] h-[18px] border border-[#3b494b]/20 transition-colors duration-75 ${cellClass}`}
-                      onMouseDown={() => {
-                        setIsMouseDown(true);
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        onCommitHistory();
+                        isPointerDownRef.current = true;
+                        lastPaintedCellRef.current = cellKey;
                         handleCellInteraction(r, c);
-                      }}
-                      onMouseEnter={() => {
-                        if (isMouseDown) {
-                          handleCellInteraction(r, c);
-                        }
                       }}
                     />
                   );
@@ -555,7 +774,7 @@ export default function SimulatorTab({
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={handlePlayPauseToggle}
-              title={isPlaying ? 'Pause' : canResume ? 'Resume' : 'Run simulation'}
+              title={isPlaying ? 'Pause (Space)' : canResume ? 'Resume (Space)' : 'Run simulation (Space)'}
               className="w-10 h-10 rounded-sm bg-[#00f0ff] text-[#00363a] flex items-center justify-center hover:bg-[#dbfcff] transition-all shadow-[0_0_15px_rgba(0,240,255,0.4)]"
             >
               {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
@@ -564,7 +783,7 @@ export default function SimulatorTab({
               onClick={handleStepForward}
               disabled={isPlaying || (visitedVisualList.length > 0 && animateIndex >= visitedVisualList.length)}
               className="w-8 h-8 rounded-sm border border-[#3b494b] text-[#b9cacb] flex items-center justify-center hover:bg-[#32353c] hover:text-white transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-              title="Step forward 1 node"
+              title="Step forward 1 node (S)"
             >
               <SkipForward className="w-4 h-4" />
             </button>
@@ -572,7 +791,7 @@ export default function SimulatorTab({
               onClick={resetAnimationStates}
               disabled={visitedVisualList.length === 0 && !showPath}
               className="w-8 h-8 rounded-sm border border-[#3b494b] text-[#b9cacb] flex items-center justify-center hover:bg-[#32353c] hover:text-white transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-              title="Clear path visualization"
+              title="Clear path visualization (R)"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -602,7 +821,7 @@ export default function SimulatorTab({
 
       {/* RIGHT SIDEBAR: Telemetry & logs */}
       <aside className="w-full xl:w-80 shrink-0 flex flex-col bg-[#0b0e14]/50 border-t xl:border-t-0 xl:border-l border-[#3b494b]/30 z-20 xl:h-full min-h-0 p-4 gap-4 xl:overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#3b494b]/30 pb-2">
+        <div className="flex items-center justify-between border-b border-[#3b494b]/30 pb-2 shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <TrendingUp className="w-4 h-4 shrink-0" style={{ color: unitColor }} />
             <h2
@@ -618,35 +837,35 @@ export default function SimulatorTab({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
-            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Status</span>
+        <div className="grid grid-cols-2 gap-2 shrink-0">
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-2.5 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-0.5">Status</span>
             <span className={`font-mono text-sm font-bold ${statusTextClass}`}>
               {telemetryStatus}
             </span>
           </div>
-          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
-            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Time</span>
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-2.5 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-0.5">Time</span>
             <span className="font-mono text-sm text-[#00dbe9] font-bold">
               {telemetryStatus === 'FINISHED' || telemetryStatus === 'NO_PATH'
                 ? `${simTimeMs} ms`
                 : '0.00 ms'}
             </span>
           </div>
-          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
-            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Path Length</span>
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-2.5 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-0.5">Path / Cost</span>
             <span className="font-mono text-sm text-white font-bold">
-              {showPath && pathFound ? `${solvedPath.length + 1}` : '0'}
+              {showPath && pathFound ? `${solvedPath.length + 1} / ${pathCost}` : '0'}
             </span>
           </div>
-          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-3 flex flex-col">
-            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-1">Nodes Visited</span>
+          <div className="bg-[#1d2026]/50 border border-[#3b494b]/30 rounded-sm p-2.5 flex flex-col">
+            <span className="font-mono text-[9px] text-[#b9cacb] uppercase mb-0.5">Nodes / Turns</span>
             <span className="font-mono text-sm text-white font-bold">
               {showPath
-                ? `${visitedVisualList.length}`
+                ? `${visitedVisualList.length} / ${pathTurns}`
                 : isPlaying || isPaused
-                  ? `${animateIndex}`
-                  : '0'}
+                  ? `${animateIndex} / 0`
+                  : '0 / 0'}
             </span>
           </div>
         </div>

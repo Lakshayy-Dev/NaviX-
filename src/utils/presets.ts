@@ -7,8 +7,14 @@ export const scaleTopologyToDensity = (
   start: [number, number],
   goal: [number, number],
   fromDensity: number,
-  toDensity: number
-): { walls: [number, number][]; start: [number, number]; goal: [number, number] } => {
+  toDensity: number,
+  weights: [number, number][] = []
+): {
+  walls: [number, number][];
+  weights: [number, number][];
+  start: [number, number];
+  goal: [number, number];
+} => {
   const clamp = (v: number) => Math.max(0, Math.min(toDensity - 1, v));
   const scale = (v: number) =>
     fromDensity <= 1 ? 0 : clamp(Math.round((v / (fromDensity - 1)) * (toDensity - 1)));
@@ -37,15 +43,26 @@ export const scaleTopologyToDensity = (
     nextWalls.push([sr, sc]);
   }
 
-  return { walls: nextWalls, start: nextStart, goal: nextGoal };
+  const weightSet = new Set<string>();
+  const nextWeights: [number, number][] = [];
+
+  for (const [r, c] of weights) {
+    const sr = scale(r);
+    const sc = scale(c);
+    const k = `${sr},${sc}`;
+    if (k === startKey || k === goalKey || wallSet.has(k) || weightSet.has(k)) continue;
+    weightSet.add(k);
+    nextWeights.push([sr, sc]);
+  }
+
+  return { walls: nextWalls, weights: nextWeights, start: nextStart, goal: nextGoal };
 };
 
-// Coordinates assume a base of 30x30 grid and scale dynamically if density changes.
 export const DEFAULT_PRESETS: PresetConfig[] = [
   {
     id: 'warehouse',
     name: 'Warehouse Layout',
-    description: 'Dense racking structure. High obstacle density. Ideal for AGV pathfinding tests.',
+    description: 'Dense racking structure with aisles. Ideal for AGV pathfinding tests.',
     imageAlt: 'High-tech robotic warehouse shelving',
     start: [5, 5],
     goal: [25, 25],
@@ -56,11 +73,12 @@ export const DEFAULT_PRESETS: PresetConfig[] = [
       ...Array.from({ length: 18 }, (_, i) => [i + 6, 18] as [number, number]),
       ...Array.from({ length: 18 }, (_, i) => [i + 6, 22] as [number, number]),
     ],
+    weights: [],
   },
   {
     id: 'factory',
     name: 'Factory Floor',
-    description: 'Wide central corridors with machinery clusters. Moderate dynamic obstacles.',
+    description: 'Machinery clusters plus a central congestion slow-zone (cost 5×) to test weighted routing.',
     imageAlt: 'Blueprint factory floor schematic',
     start: [4, 4],
     goal: [24, 24],
@@ -71,6 +89,12 @@ export const DEFAULT_PRESETS: PresetConfig[] = [
       [18, 20], [18, 21], [19, 20], [19, 21],
       [14, 5], [14, 6], [14, 7], [14, 8], [14, 9], [14, 10], [14, 11],
       [14, 17], [14, 18], [14, 19], [14, 20], [14, 21], [14, 22], [14, 23],
+    ],
+    weights: [
+      // Central traffic/slow zone in the main gap
+      ...Array.from({ length: 3 }, (_, dr) =>
+        Array.from({ length: 5 }, (_, dc) => [13 + dr, 12 + dc] as [number, number])
+      ).flat(),
     ],
   },
   {
@@ -88,6 +112,7 @@ export const DEFAULT_PRESETS: PresetConfig[] = [
       [23, 5], [24, 5], [25, 5], [25, 6], [25, 7],
       [25, 23], [25, 24], [25, 25], [24, 25], [23, 25],
     ],
+    weights: [],
   },
   {
     id: 'open_field',
@@ -97,5 +122,6 @@ export const DEFAULT_PRESETS: PresetConfig[] = [
     start: [5, 5],
     goal: [25, 25],
     walls: [],
+    weights: [],
   },
 ];

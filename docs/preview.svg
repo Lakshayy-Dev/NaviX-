@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="NaviX AGV Pathfinding Simulator banner">
+  <defs>
+    <pattern id="g" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#00dbe9" stroke-opacity="0.09" stroke-width="1" />
+    </pattern>
+    <radialGradient id="glow" cx="50%" cy="0%" r="70%">
+      <stop offset="0%" stop-color="#00dbe9" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#10131a" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="16" fill="#10131a" />
+  <rect width="1200" height="320" rx="16" fill="url(#g)" />
+  <rect width="1200" height="320" rx="16" fill="url(#glow)" />
+
+  <!-- Decorative simulated path -->
+  <g transform="translate(760, 48)">
+    <rect width="380" height="224" rx="10" fill="#0b0e14" stroke="#3b494b" stroke-opacity="0.6" />
+    <!-- Warehouse racks -->
+    <rect x="64" y="34" width="18" height="118" rx="2" fill="#32353c" stroke="#849495" stroke-opacity="0.6" />
+    <rect x="136" y="72" width="18" height="118" rx="2" fill="#32353c" stroke="#849495" stroke-opacity="0.6" />
+    <rect x="208" y="34" width="18" height="118" rx="2" fill="#32353c" stroke="#849495" stroke-opacity="0.6" />
+    <rect x="280" y="72" width="18" height="118" rx="2" fill="#32353c" stroke="#849495" stroke-opacity="0.6" />
+    <!-- Slow zone -->
+    <rect x="158" y="128" width="46" height="44" rx="3" fill="#f59e0b" fill-opacity="0.28" stroke="#fbbf24" stroke-opacity="0.65" />
+    <!-- Glowing route -->
+    <polyline points="34,186 34,20 112,20 112,56 184,56 184,20 256,20 256,192 346,192 346,42"
+              fill="none" stroke="#00f0ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9" />
+    <!-- Unit 2 route -->
+    <polyline points="34,42 112,42 112,196 320,196 320,42 346,42"
+              fill="none" stroke="#2ae500" stroke-width="3" stroke-dasharray="6 6" stroke-opacity="0.7" />
+    <!-- Start / Goal -->
+    <circle cx="34" cy="186" r="8" fill="#2ae500" />
+    <circle cx="346" cy="42" r="8" fill="#ffb4ab" />
+    <circle cx="184" cy="56" r="7" fill="#00f0ff" stroke="#0b0e14" stroke-width="2" />
+  </g>
+
+  <!-- Title -->
+  <g transform="translate(64, 72)">
+    <rect width="58" height="58" rx="8" fill="#00dbe9" fill-opacity="0.16" stroke="#00dbe9" stroke-width="2" />
+    <text x="29" y="40" text-anchor="middle" font-family="monospace" font-weight="700" font-size="34" fill="#00f0ff">X</text>
+    <text x="78" y="44" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="52" fill="#dbfcff" letter-spacing="-1.5">
+      Navi<tspan fill="#00f0ff">X</tspan>
+    </text>
+    <text x="2" y="102" font-family="Inter, system-ui, sans-serif" font-size="20" fill="#b9cacb">
+      Multi-Unit AGV Pathfinding Simulator &amp; Benchmark Dashboard
+    </text>
+    <text x="2" y="142" font-family="monospace" font-size="13" fill="#00dbe9">
+      A*  ·  DIJKSTRA  ·  BFS  ·  DFS  ·  RRT  ·  FLEET COLLISION AVOIDANCE
+    </text>
+    <g transform="translate(2, 166)" font-family="monospace" font-size="11" fill="#849495">
+      <rect width="128" height="26" rx="4" fill="#1d2026" stroke="#3b494b" />
+      <text x="64" y="17" text-anchor="middle" fill="#b9cacb">React + TypeScript</text>
+      <rect x="140" width="96" height="26" rx="4" fill="#1d2026" stroke="#3b494b" />
+      <text x="188" y="17" text-anchor="middle" fill="#b9cacb">Vite + TW4</text>
+      <rect x="248" width="126" height="26" rx="4" fill="#1d2026" stroke="#3b494b" />
+      <text x="311" y="17" text-anchor="middle" fill="#2ae500">100% Client-Side</text>
+    </g>
+  </g>
+</svg>

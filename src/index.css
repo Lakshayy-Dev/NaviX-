@@ -109,10 +109,28 @@
   border-color: #849495;
 }
 
+.cell-weight {
+  background-color: rgba(245, 158, 11, 0.28);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(245, 158, 11, 0.22),
+    rgba(245, 158, 11, 0.22) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
 .cell-path {
   background-color: rgba(0, 240, 255, 0.5);
   border-color: #00f0ff;
   box-shadow: 0 0 12px rgba(0, 240, 255, 0.9);
+}
+
+.cell-path-weight {
+  background-color: rgba(0, 240, 255, 0.6);
+  border-color: #fbbf24;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.7);
 }
 
 .cell-visited {

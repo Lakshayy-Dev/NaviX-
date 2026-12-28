@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Bot,
   Plus,
@@ -10,10 +10,12 @@ import {
   X,
   ArrowRight,
   Search,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { UnitWorkspace } from '../types';
 import { DEFAULT_PRESETS } from '../utils/presets';
-import { UNIT_ACCENT_COLORS } from '../utils/storage';
+import { UNIT_ACCENT_COLORS, exportUnitAsJSON, parseImportedUnitJSON } from '../utils/storage';
 
 interface UnitsTabProps {
   units: UnitWorkspace[];
@@ -25,6 +27,7 @@ interface UnitsTabProps {
     accentColor: string;
     presetId: string;
   }) => void;
+  onImportUnit: (unit: UnitWorkspace) => void;
   onUpdateUnitMeta: (
     unitId: string,
     patch: { name: string; role: string; accentColor: string }
@@ -32,6 +35,7 @@ interface UnitsTabProps {
   onDuplicateUnit: (unitId: string) => void;
   onResetUnit: (unitId: string) => void;
   onDeleteUnit: (unitId: string) => void;
+  onAddLog: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
 function UnitMiniMapSVG({ unit }: { unit: UnitWorkspace }) {
@@ -69,6 +73,18 @@ function UnitMiniMapSVG({ unit }: { unit: UnitWorkspace }) {
           strokeOpacity="0.4"
         />
       ))}
+      {(unit.weights ?? []).map(([r, c]) => (
+        <rect
+          key={`w-${r}-${c}`}
+          x={c}
+          y={r}
+          width="0.92"
+          height="0.92"
+          rx="0.1"
+          fill="#f59e0b"
+          fillOpacity="0.45"
+        />
+      ))}
       <rect
         x={unit.start[1]}
         y={unit.start[0]}
@@ -101,13 +117,33 @@ export default function UnitsTab({
   activeUnitId,
   onSelectUnit,
   onAddUnit,
+  onImportUnit,
   onUpdateUnitMeta,
   onDuplicateUnit,
   onResetUnit,
   onDeleteUnit,
+  onAddLog,
 }: UnitsTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const unitImportRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseImportedUnitJSON(text, units.length);
+      if (!parsed) {
+        onAddLog('Invalid unit .JSON file.', 'error');
+        return;
+      }
+      onImportUnit(parsed);
+    } catch {
+      onAddLog('Failed to read unit file.', 'error');
+    }
+  };
 
   // Create form fields
   const defaultNextName = `UNIT_${String(units.length + 1).padStart(2, '0')}`;
@@ -199,6 +235,22 @@ export default function UnitsTab({
                 />
               </div>
             )}
+
+            <button
+              onClick={() => unitImportRef.current?.click()}
+              className="flex items-center gap-1.5 border border-[#3b494b] text-[#b9cacb] font-mono font-bold text-xs uppercase tracking-wider px-3 py-2 rounded-sm hover:border-[#00dbe9] hover:text-white transition-all shrink-0"
+              title="Import unit from JSON"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import
+            </button>
+            <input
+              ref={unitImportRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
 
             <button
               onClick={openCreateModal}
@@ -506,6 +558,13 @@ export default function UnitsTab({
                           className="p-1.5 rounded-sm text-[#b9cacb] hover:text-[#00f0ff] hover:bg-[#32353c] transition-colors"
                         >
                           <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => exportUnitAsJSON(unit)}
+                          title="Export unit as JSON"
+                          className="p-1.5 rounded-sm text-[#b9cacb] hover:text-[#00f0ff] hover:bg-[#32353c] transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onDuplicateUnit(unit.id)}

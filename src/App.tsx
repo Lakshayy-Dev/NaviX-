@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
-import { ActiveTab, AlgorithmType, LogEntry, SpeedMode, UnitWorkspace } from './types';
+import { ActiveTab, AlgorithmType, LogEntry, MazeType, SpeedMode, UnitWorkspace } from './types';
 import { BASE_GRID_DENSITY, DEFAULT_PRESETS, scaleTopologyToDensity } from './utils/presets';
+import { generateMaze } from './utils/mazes';
 import {
   UNIT_ACCENT_COLORS,
   createInitialUnitLogs,
@@ -11,11 +12,26 @@ import {
 import SideNavBar from './components/SideNavBar';
 import TopAppBar from './components/TopAppBar';
 import SimulatorTab from './components/SimulatorTab';
+import FleetTab from './components/FleetTab';
 import UnitsTab from './components/UnitsTab';
 import SettingsTab from './components/SettingsTab';
 import ComparisonTab from './components/ComparisonTab';
 import GuidesTab from './components/GuidesTab';
 
+interface GridSnapshot {
+  walls: [number, number][];
+  weights: [number, number][];
+  start: [number, number];
+  goal: [number, number];
+  activePreset: string;
+}
+
+interface UnitHistory {
+  past: GridSnapshot[];
+  future: GridSnapshot[];
+}
+
+const MAX_HISTORY = 40;
 const defaultWarehouse = DEFAULT_PRESETS[0];
 
 const speedModeToValue = (mode: SpeedMode): number =>
@@ -24,6 +40,14 @@ const speedModeToValue = (mode: SpeedMode): number =>
 const speedValueToMode = (value: number): SpeedMode =>
   value >= 75 ? 'fast' : value >= 35 ? 'med' : 'slow';
 
+const cloneSnapshot = (unit: UnitWorkspace): GridSnapshot => ({
+  walls: unit.walls.map(([r, c]) => [r, c] as [number, number]),
+  weights: unit.weights.map(([r, c]) => [r, c] as [number, number]),
+  start: [unit.start[0], unit.start[1]],
+  goal: [unit.goal[0], unit.goal[1]],
+  activePreset: unit.activePreset,
+});
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('simulator');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -31,10 +55,11 @@ export default function App() {
   const [initialFleet] = useState(() => loadUnitsFromStorage());
   const [units, setUnits] = useState<UnitWorkspace[]>(initialFleet.units);
   const [activeUnitId, setActiveUnitId] = useState<string>(initialFleet.activeUnitId);
+  const [historyByUnit, setHistoryByUnit] = useState<Record<string, UnitHistory>>({});
 
   const activeUnit = units.find((u) => u.id === activeUnitId) ?? units[0];
+  const activeHistory = historyByUnit[activeUnit.id] ?? { past: [], future: [] };
 
-  // Auto-persist fleet state
   useEffect(() => {
     persistUnitsToStorage(units, activeUnit.id);
   }, [units, activeUnit.id]);
@@ -68,6 +93,70 @@ export default function App() {
     updateActiveUnit((u) => ({ ...u, logs: [] }));
   }, [updateActiveUnit]);
 
+  // Undo / Redo helpers
+  const commitHistorySnapshot = useCallback(() => {
+    const snap = cloneSnapshot(activeUnit);
+    setHistoryByUnit((prev) => {
+      const existing = prev[activeUnit.id] ?? { past: [], future: [] };
+      return {
+        ...prev,
+        [activeUnit.id]: {
+          past: [...existing.past, snap].slice(-MAX_HISTORY),
+          future: [],
+        },
+      };
+    });
+  }, [activeUnit]);
+
+  const handleUndo = useCallback(() => {
+    const existing = historyByUnit[activeUnit.id];
+    if (!existing || existing.past.length === 0) return;
+    const previous = existing.past[existing.past.length - 1];
+    const currentSnap = cloneSnapshot(activeUnit);
+
+    setHistoryByUnit((prev) => ({
+      ...prev,
+      [activeUnit.id]: {
+        past: existing.past.slice(0, -1),
+        future: [currentSnap, ...existing.future].slice(0, MAX_HISTORY),
+      },
+    }));
+
+    updateActiveUnit((u) => ({
+      ...u,
+      walls: previous.walls,
+      weights: previous.weights,
+      start: previous.start,
+      goal: previous.goal,
+      activePreset: previous.activePreset,
+    }));
+  }, [activeUnit, historyByUnit, updateActiveUnit]);
+
+  const handleRedo = useCallback(() => {
+    const existing = historyByUnit[activeUnit.id];
+    if (!existing || existing.future.length === 0) return;
+    const next = existing.future[0];
+    const currentSnap = cloneSnapshot(activeUnit);
+
+    setHistoryByUnit((prev) => ({
+      ...prev,
+      [activeUnit.id]: {
+        past: [...existing.past, currentSnap].slice(-MAX_HISTORY),
+        future: existing.future.slice(1),
+      },
+    }));
+
+    updateActiveUnit((u) => ({
+      ...u,
+      walls: next.walls,
+      weights: next.weights,
+      start: next.start,
+      goal: next.goal,
+      activePreset: next.activePreset,
+    }));
+  }, [activeUnit, historyByUnit, updateActiveUnit]);
+
+  // Unit management actions
   const handleSelectUnit = (unitId: string, openSimulator = false) => {
     setActiveUnitId(unitId);
     if (openSimulator) setActiveTab('simulator');
@@ -90,6 +179,14 @@ export default function App() {
     });
     setUnits((prev) => [...prev, newUnit]);
     setActiveUnitId(newUnit.id);
+    if (options) {
+      setActiveTab('simulator');
+    }
+  };
+
+  const handleImportUnit = (unit: UnitWorkspace) => {
+    setUnits((prev) => [...prev, unit]);
+    setActiveUnitId(unit.id);
     setActiveTab('simulator');
   };
 
@@ -139,6 +236,7 @@ export default function App() {
       start: [source.start[0], source.start[1]],
       goal: [source.goal[0], source.goal[1]],
       walls: source.walls.map(([r, c]) => [r, c] as [number, number]),
+      weights: source.weights.map(([r, c]) => [r, c] as [number, number]),
       logs: [
         {
           id: `log_clone_${Date.now()}`,
@@ -160,6 +258,7 @@ export default function App() {
           ...u,
           gridDensity: BASE_GRID_DENSITY,
           allowDiagonals: true,
+          penalizeTurns: false,
           weight: 1.0,
           speed: 50,
           selectedAlgorithm: 'astar',
@@ -167,10 +266,16 @@ export default function App() {
           start: [defaultWarehouse.start[0], defaultWarehouse.start[1]],
           goal: [defaultWarehouse.goal[0], defaultWarehouse.goal[1]],
           walls: defaultWarehouse.walls.map(([r, c]) => [r, c] as [number, number]),
+          weights: [],
           logs: createInitialUnitLogs(u.name, defaultWarehouse.name),
         };
       })
     );
+    setHistoryByUnit((prev) => {
+      const next = { ...prev };
+      delete next[unitId];
+      return next;
+    });
   };
 
   const handleDeleteUnit = (unitId: string) => {
@@ -180,11 +285,19 @@ export default function App() {
     if (activeUnitId === unitId) {
       setActiveUnitId(remaining[0].id);
     }
+    setHistoryByUnit((prev) => {
+      const next = { ...prev };
+      delete next[unitId];
+      return next;
+    });
   };
 
   // Active unit setters
   const handleSetAllowDiagonals = (allowDiagonals: boolean) =>
     updateActiveUnit((u) => ({ ...u, allowDiagonals }));
+
+  const handleSetPenalizeTurns = (penalizeTurns: boolean) =>
+    updateActiveUnit((u) => ({ ...u, penalizeTurns }));
 
   const handleSetWeight = (weight: number) => updateActiveUnit((u) => ({ ...u, weight }));
 
@@ -202,19 +315,27 @@ export default function App() {
   const handleChangeGridDensity = (nextDensity: number) => {
     if (nextDensity === activeUnit.gridDensity) return;
     updateActiveUnit((u) => {
-      const scaled = scaleTopologyToDensity(u.walls, u.start, u.goal, u.gridDensity, nextDensity);
+      const scaled = scaleTopologyToDensity(
+        u.walls,
+        u.start,
+        u.goal,
+        u.gridDensity,
+        nextDensity,
+        u.weights
+      );
       const timeStr = new Date().toTimeString().split(' ')[0];
       return {
         ...u,
         gridDensity: nextDensity,
         walls: scaled.walls,
+        weights: scaled.weights,
         start: scaled.start,
         goal: scaled.goal,
         logs: [
           {
             id: `log_density_${Date.now()}`,
             text: `Grid density resized to ${nextDensity}x${nextDensity}. Coordinates scaled proportionally.`,
-            type: 'warning',
+            type: 'warning' as const,
             timestamp: timeStr,
           },
           ...u.logs,
@@ -229,11 +350,18 @@ export default function App() {
   const handleWallsDirect = (nextWalls: [number, number][]) =>
     updateActiveUnit((u) => ({ ...u, walls: nextWalls }));
 
+  const handleWeightsChange = (nextWeights: [number, number][]) =>
+    updateActiveUnit((u) => ({ ...u, weights: nextWeights, activePreset: '' }));
+
+  const handleWeightsDirect = (nextWeights: [number, number][]) =>
+    updateActiveUnit((u) => ({ ...u, weights: nextWeights }));
+
   const handleStartChange = (nextStart: [number, number]) =>
     updateActiveUnit((u) => ({
       ...u,
       start: nextStart,
       walls: u.walls.filter(([r, c]) => !(r === nextStart[0] && c === nextStart[1])),
+      weights: u.weights.filter(([r, c]) => !(r === nextStart[0] && c === nextStart[1])),
       activePreset: '',
     }));
 
@@ -245,13 +373,31 @@ export default function App() {
       ...u,
       goal: nextGoal,
       walls: u.walls.filter(([r, c]) => !(r === nextGoal[0] && c === nextGoal[1])),
+      weights: u.weights.filter(([r, c]) => !(r === nextGoal[0] && c === nextGoal[1])),
       activePreset: '',
     }));
 
   const handleGoalDirect = (nextGoal: [number, number]) =>
     updateActiveUnit((u) => ({ ...u, goal: nextGoal }));
 
+  const handleGenerateMaze = (type: MazeType) => {
+    commitHistorySnapshot();
+    const generated = generateMaze(type, activeUnit.gridDensity, activeUnit.start, activeUnit.goal);
+    updateActiveUnit((u) => ({ ...u, walls: generated, weights: [], activePreset: '' }));
+    const labels: Record<MazeType, string> = {
+      random: 'Random Scatter',
+      backtracker: 'Recursive Backtracker',
+      division: 'Recursive Division',
+      spiral: 'Spiral Corridor',
+    };
+    handleAddLog(
+      `Generated ${labels[type]} maze for [${activeUnit.name}] (${generated.length} walls).`,
+      'success'
+    );
+  };
+
   const handleResetBoard = () => {
+    commitHistorySnapshot();
     const density = activeUnit.gridDensity;
     const safeStart: [number, number] = [Math.min(5, density - 2), Math.min(5, density - 2)];
     const safeGoal: [number, number] = [
@@ -261,36 +407,14 @@ export default function App() {
     updateActiveUnit((u) => ({
       ...u,
       walls: [],
+      weights: [],
       start: [Math.min(safeStart[0], density - 1), Math.min(safeStart[1], density - 1)],
       goal: [Math.min(safeGoal[0], density - 1), Math.min(safeGoal[1], density - 1)],
       activePreset: 'open_field',
     }));
     handleAddLog(
-      `[${activeUnit.name}] board cleared. Walls removed and positions reset.`,
+      `[${activeUnit.name}] board cleared. Walls and slow zones removed.`,
       'warning'
-    );
-  };
-
-  const handleRandomMaze = () => {
-    const density = activeUnit.gridDensity;
-    const randomizedWalls: [number, number][] = [];
-    for (let r = 0; r < density; r++) {
-      for (let c = 0; c < density; c++) {
-        if (
-          (r === activeUnit.start[0] && c === activeUnit.start[1]) ||
-          (r === activeUnit.goal[0] && c === activeUnit.goal[1])
-        ) {
-          continue;
-        }
-        if (Math.random() < 0.28) {
-          randomizedWalls.push([r, c]);
-        }
-      }
-    }
-    updateActiveUnit((u) => ({ ...u, walls: randomizedWalls, activePreset: '' }));
-    handleAddLog(
-      `Randomized grid generated for [${activeUnit.name}] with ${randomizedWalls.length} obstacle cells.`,
-      'success'
     );
   };
 
@@ -298,7 +422,7 @@ export default function App() {
     <div className="bg-[#10131a] text-white min-h-screen flex flex-col font-sans antialiased selection:bg-[#00f0ff] selection:text-[#002022]">
       <TopAppBar
         onReset={handleResetBoard}
-        onRandomMaze={handleRandomMaze}
+        onRandomMaze={() => handleGenerateMaze('random')}
         onToggleMenu={() => setMobileMenuOpen((prev) => !prev)}
       />
 
@@ -309,7 +433,10 @@ export default function App() {
           units={units}
           activeUnit={activeUnit}
           onSelectUnit={(id) => handleSelectUnit(id, false)}
-          onQuickAddUnit={() => handleAddUnit()}
+          onQuickAddUnit={() => {
+            handleAddUnit();
+            setActiveTab('simulator');
+          }}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
@@ -323,6 +450,8 @@ export default function App() {
               gridDensity={activeUnit.gridDensity}
               allowDiagonals={activeUnit.allowDiagonals}
               setAllowDiagonals={handleSetAllowDiagonals}
+              penalizeTurns={activeUnit.penalizeTurns}
+              setPenalizeTurns={handleSetPenalizeTurns}
               weight={activeUnit.weight}
               setWeight={handleSetWeight}
               speed={activeUnit.speed}
@@ -331,13 +460,30 @@ export default function App() {
               setSelectedAlgorithm={handleSetAlgorithm}
               walls={activeUnit.walls}
               setWalls={handleWallsChange}
+              weights={activeUnit.weights}
+              setWeights={handleWeightsChange}
               start={activeUnit.start}
               setStart={handleStartChange}
               goal={activeUnit.goal}
               setGoal={handleGoalChange}
+              onGenerateMaze={handleGenerateMaze}
+              onCommitHistory={commitHistorySnapshot}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              canUndo={activeHistory.past.length > 0}
+              canRedo={activeHistory.future.length > 0}
               onAddLog={handleAddLog}
               logs={activeUnit.logs}
               onClearLogs={handleClearLogs}
+            />
+          )}
+
+          {activeTab === 'fleet' && (
+            <FleetTab
+              units={units}
+              activeUnit={activeUnit}
+              onQuickAddUnit={() => handleAddUnit()}
+              onAddLog={handleAddLog}
             />
           )}
 
@@ -347,10 +493,12 @@ export default function App() {
               activeUnitId={activeUnit.id}
               onSelectUnit={handleSelectUnit}
               onAddUnit={handleAddUnit}
+              onImportUnit={handleImportUnit}
               onUpdateUnitMeta={handleUpdateUnitMeta}
               onDuplicateUnit={handleDuplicateUnit}
               onResetUnit={handleResetUnitById}
               onDeleteUnit={handleDeleteUnit}
+              onAddLog={handleAddLog}
             />
           )}
 
@@ -362,6 +510,8 @@ export default function App() {
               setSpeed={(mode) => handleSetSpeed(speedModeToValue(mode))}
               walls={activeUnit.walls}
               setWalls={handleWallsDirect}
+              weights={activeUnit.weights}
+              setWeights={handleWeightsDirect}
               start={activeUnit.start}
               setStart={handleStartDirect}
               goal={activeUnit.goal}
@@ -377,8 +527,10 @@ export default function App() {
             <ComparisonTab
               gridDensity={activeUnit.gridDensity}
               allowDiagonals={activeUnit.allowDiagonals}
+              penalizeTurns={activeUnit.penalizeTurns}
               weight={activeUnit.weight}
               walls={activeUnit.walls}
+              weights={activeUnit.weights}
               start={activeUnit.start}
               goal={activeUnit.goal}
               onAddLog={handleAddLog}
