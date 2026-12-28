@@ -39,10 +39,3 @@ Open http://localhost:3000 in your browser.
 | `npm run preview` | Preview the production build locally |
 | `npm run lint` | Run TypeScript check (`tsc --noEmit`) |
 
-## Deploy to Vercel
-
-No environment variables are required—NaviX runs completely client-side.
-
-1. Push this repository to GitHub.
-2. Import the repository at [vercel.com/new](https://vercel.com/new).
-3. Keep the auto-detected **Vite** preset (`npm run build` → `dist`) and click **Deploy**.
