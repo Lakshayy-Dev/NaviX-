@@ -7,6 +7,9 @@ import { AlgorithmType, CellType, DrawMode, TelemetryData, LogEntry } from '../t
 import { runPathfinder } from '../utils/pathfinding';
 
 interface SimulatorTabProps {
+  unitId: string;
+  unitName: string;
+  unitColor: string;
   gridDensity: number;
   allowDiagonals: boolean;
   setAllowDiagonals: (b: boolean) => void;
@@ -28,6 +31,9 @@ interface SimulatorTabProps {
 }
 
 export default function SimulatorTab({
+  unitId,
+  unitName,
+  unitColor,
   gridDensity,
   allowDiagonals,
   setAllowDiagonals,
@@ -113,11 +119,11 @@ export default function SimulatorTab({
     return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
   }, []);
 
-  // Reset visualization when grid/algorithm parameters change
+  // Reset visualization when unit or grid/algorithm parameters change
   useEffect(() => {
     resetAnimationStates();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gridDensity, selectedAlgorithm, allowDiagonals, weight, walls, start, goal]);
+  }, [unitId, gridDensity, selectedAlgorithm, allowDiagonals, weight, walls, start, goal]);
 
   let telemetryStatus: TelemetryData['status'] = 'IDLE';
   if (isPlaying) {
@@ -597,12 +603,19 @@ export default function SimulatorTab({
       {/* RIGHT SIDEBAR: Telemetry & logs */}
       <aside className="w-full xl:w-80 shrink-0 flex flex-col bg-[#0b0e14]/50 border-t xl:border-t-0 xl:border-l border-[#3b494b]/30 z-20 xl:h-full min-h-0 p-4 gap-4 xl:overflow-hidden">
         <div className="flex items-center justify-between border-b border-[#3b494b]/30 pb-2">
-          <div className="flex items-center gap-1.5">
-            <TrendingUp className="w-4 h-4 text-[#00dbe9]" />
-            <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-[#00dbe9]">
-              [TELEMETRY_01]
+          <div className="flex items-center gap-1.5 min-w-0">
+            <TrendingUp className="w-4 h-4 shrink-0" style={{ color: unitColor }} />
+            <h2
+              className="font-mono text-xs font-bold uppercase tracking-wider truncate"
+              style={{ color: unitColor }}
+            >
+              [{unitName}]
             </h2>
           </div>
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: unitColor, boxShadow: `0 0 8px ${unitColor}` }}
+          />
         </div>
 
         <div className="grid grid-cols-2 gap-2">

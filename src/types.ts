@@ -10,7 +10,7 @@ export interface GridCell {
   isPath?: boolean;
 }
 
-export type ActiveTab = 'simulator' | 'settings' | 'comparison' | 'guides';
+export type ActiveTab = 'simulator' | 'units' | 'settings' | 'comparison' | 'guides';
 
 export type DrawMode = 'erase' | 'wall' | 'start' | 'goal';
 
@@ -64,4 +64,22 @@ export interface AlgorithmMetrics {
   successRate: number;
   efficiencyScore: number;
   status: 'OPTIMAL' | 'STABLE' | 'INEFFICIENT' | 'SUBOPTIMAL' | 'FASTEST';
+}
+
+export interface UnitWorkspace {
+  id: string;
+  name: string;
+  role: string;
+  accentColor: string;
+  createdAt: string;
+  gridDensity: number;
+  allowDiagonals: boolean;
+  weight: number;
+  speed: number;
+  selectedAlgorithm: AlgorithmType;
+  activePreset: string;
+  start: [number, number];
+  goal: [number, number];
+  walls: [number, number][];
+  logs: LogEntry[];
 }
