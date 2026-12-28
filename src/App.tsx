@@ -1,12 +1,14 @@
 import { useState, useCallback, useEffect } from 'react';
-import { ActiveTab, AlgorithmType, LogEntry, MazeType, SpeedMode, UnitWorkspace } from './types';
+import { ActiveTab, AlgorithmType, LogEntry, MazeType, SidebarMode, SpeedMode, UnitWorkspace } from './types';
 import { BASE_GRID_DENSITY, DEFAULT_PRESETS, scaleTopologyToDensity } from './utils/presets';
 import { generateMaze } from './utils/mazes';
 import {
   UNIT_ACCENT_COLORS,
   createInitialUnitLogs,
   createUnitWorkspace,
+  loadLayoutPrefs,
   loadUnitsFromStorage,
+  persistLayoutPrefs,
   persistUnitsToStorage,
 } from './utils/storage';
 import SideNavBar from './components/SideNavBar';
@@ -56,6 +58,7 @@ export default function App() {
   const [units, setUnits] = useState<UnitWorkspace[]>(initialFleet.units);
   const [activeUnitId, setActiveUnitId] = useState<string>(initialFleet.activeUnitId);
   const [historyByUnit, setHistoryByUnit] = useState<Record<string, UnitHistory>>({});
+  const [layoutPrefs, setLayoutPrefs] = useState(() => loadLayoutPrefs());
 
   const activeUnit = units.find((u) => u.id === activeUnitId) ?? units[0];
   const activeHistory = historyByUnit[activeUnit.id] ?? { past: [], future: [] };
@@ -63,6 +66,17 @@ export default function App() {
   useEffect(() => {
     persistUnitsToStorage(units, activeUnit.id);
   }, [units, activeUnit.id]);
+
+  useEffect(() => {
+    persistLayoutPrefs(layoutPrefs);
+  }, [layoutPrefs]);
+
+  const setSidebarMode = (
+    key: 'navSidebar' | 'controlsSidebar' | 'telemetrySidebar',
+    mode: SidebarMode
+  ) => {
+    setLayoutPrefs((prev) => ({ ...prev, [key]: mode }));
+  };
 
   const updateActiveUnit = useCallback(
     (updater: (unit: UnitWorkspace) => UnitWorkspace) => {
@@ -424,6 +438,10 @@ export default function App() {
         onReset={handleResetBoard}
         onRandomMaze={() => handleGenerateMaze('random')}
         onToggleMenu={() => setMobileMenuOpen((prev) => !prev)}
+        navSidebarMode={layoutPrefs.navSidebar}
+        onToggleNavDesktop={() =>
+          setSidebarMode('navSidebar', layoutPrefs.navSidebar === 'open' ? 'hidden' : 'open')
+        }
       />
 
       <div className="flex flex-1 min-h-0">
@@ -439,9 +457,15 @@ export default function App() {
           }}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
+          sidebarMode={layoutPrefs.navSidebar}
+          onChangeMode={(mode) => setSidebarMode('navSidebar', mode)}
         />
 
-        <div className="flex-1 lg:ml-64 min-w-0 pt-16 min-h-screen flex flex-col">
+        <div
+          className={`flex-1 min-w-0 pt-16 min-h-screen flex flex-col transition-[margin] duration-200 ${
+            layoutPrefs.navSidebar === 'open' ? 'lg:ml-64' : 'lg:ml-0'
+          }`}
+        >
           {activeTab === 'simulator' && (
             <SimulatorTab
               unitId={activeUnit.id}
@@ -475,6 +499,10 @@ export default function App() {
               onAddLog={handleAddLog}
               logs={activeUnit.logs}
               onClearLogs={handleClearLogs}
+              controlsMode={layoutPrefs.controlsSidebar}
+              onChangeControlsMode={(mode) => setSidebarMode('controlsSidebar', mode)}
+              telemetryMode={layoutPrefs.telemetrySidebar}
+              onChangeTelemetryMode={(mode) => setSidebarMode('telemetrySidebar', mode)}
             />
           )}
 

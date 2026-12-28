@@ -18,6 +18,8 @@ export type MazeType = 'random' | 'backtracker' | 'division' | 'spiral';
 
 export type SpeedMode = 'slow' | 'med' | 'fast';
 
+export type SidebarMode = 'open' | 'autohide' | 'hidden';
+
 export type ExportFormatValue = 'json' | 'png';
 
 export interface PresetConfig {

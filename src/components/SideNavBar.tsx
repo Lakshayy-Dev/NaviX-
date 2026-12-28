@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { ActiveTab, UnitWorkspace } from '../types';
+import { ActiveTab, SidebarMode, UnitWorkspace } from '../types';
 import {
   Bot,
   Cpu,
@@ -13,6 +13,9 @@ import {
   Layers,
   Check,
   Radar,
+  Pin,
+  PinOff,
+  PanelLeftClose,
 } from 'lucide-react';
 
 interface SideNavBarProps {
@@ -24,6 +27,8 @@ interface SideNavBarProps {
   onQuickAddUnit: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  sidebarMode: SidebarMode;
+  onChangeMode: (mode: SidebarMode) => void;
 }
 
 export default function SideNavBar({
@@ -35,9 +40,13 @@ export default function SideNavBar({
   onQuickAddUnit,
   mobileOpen,
   onCloseMobile,
+  sidebarMode,
+  onChangeMode,
 }: SideNavBarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [hoverRevealed, setHoverRevealed] = useState(false);
   const switcherRef = useRef<HTMLDivElement | null>(null);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!switcherOpen) return;
@@ -50,14 +59,48 @@ export default function SideNavBar({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [switcherOpen]);
 
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, []);
+
+  // Reset hover peek when leaving autohide
+  useEffect(() => {
+    if (sidebarMode !== 'autohide') {
+      setHoverRevealed(false);
+    }
+  }, [sidebarMode]);
+
+  const handleRevealEnter = () => {
+    if (sidebarMode !== 'autohide') return;
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    setHoverRevealed(true);
+  };
+
+  const handleRevealLeave = () => {
+    if (sidebarMode !== 'autohide' || switcherOpen) return;
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = setTimeout(() => {
+      setHoverRevealed(false);
+    }, 220);
+  };
+
   const handleSelectTab = (tab: ActiveTab) => {
     setActiveTab(tab);
     setSwitcherOpen(false);
     onCloseMobile();
   };
 
+  const isDesktopVisible =
+    sidebarMode === 'open' || (sidebarMode === 'autohide' && hoverRevealed);
+
   return (
     <>
+      {/* Mobile backdrop */}
       {mobileOpen && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 lg:hidden"
@@ -65,15 +108,74 @@ export default function SideNavBar({
         />
       )}
 
+      {/* Invisible hover edge zone for desktop auto-hide */}
+      {sidebarMode === 'autohide' && !hoverRevealed && (
+        <div
+          className="hidden lg:flex fixed left-0 top-16 bottom-0 w-3.5 z-40 items-center justify-start group cursor-pointer"
+          onMouseEnter={handleRevealEnter}
+          title="Hover to show navigation sidebar"
+        >
+          <div className="w-1 h-16 rounded-r-full bg-[#00dbe9]/45 group-hover:bg-[#00f0ff] group-hover:w-1.5 transition-all shadow-[0_0_8px_rgba(0,219,233,0.4)]" />
+        </div>
+      )}
+
       <nav
-        className={`fixed left-0 top-0 h-full flex flex-col pt-24 pb-8 z-40 bg-[#0b0e14]/95 backdrop-blur-2xl w-64 border-r border-[#3b494b]/30 transition-transform duration-200 lg:translate-x-0 ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        onMouseEnter={handleRevealEnter}
+        onMouseLeave={handleRevealLeave}
+        className={`fixed left-0 top-0 h-full flex flex-col pt-20 pb-8 z-40 bg-[#0b0e14]/95 backdrop-blur-2xl w-64 border-r border-[#3b494b]/30 transition-transform duration-200 ${
+          sidebarMode === 'autohide' && hoverRevealed
+            ? 'lg:shadow-[12px_0_40px_rgba(0,0,0,0.65)]'
+            : ''
+        } ${
+          mobileOpen
+            ? 'translate-x-0'
+            : isDesktopVisible
+              ? '-translate-x-full lg:translate-x-0'
+              : '-translate-x-full'
         }`}
       >
+        {/* Desktop Sidebar Controls (Pin / Auto-hide / Hide) */}
+        <div className="hidden lg:flex items-center justify-between px-4 mb-2">
+          <span className="font-mono text-[9px] uppercase tracking-wider text-[#849495]">
+            {sidebarMode === 'autohide' ? 'Auto-Hide On' : 'Navigation'}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onChangeMode(sidebarMode === 'autohide' ? 'open' : 'autohide')}
+              title={
+                sidebarMode === 'autohide'
+                  ? 'Pin sidebar open'
+                  : 'Enable auto-hide (hover left edge to reveal)'
+              }
+              className={`p-1 rounded-sm transition-colors ${
+                sidebarMode === 'autohide'
+                  ? 'text-[#00f0ff] bg-[#00f0ff]/15'
+                  : 'text-[#849495] hover:text-[#00f0ff] hover:bg-[#32353c]/50'
+              }`}
+            >
+              {sidebarMode === 'autohide' ? (
+                <PinOff className="w-3.5 h-3.5" />
+              ) : (
+                <Pin className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeMode('hidden')}
+              title="Hide navigation sidebar"
+              className="p-1 rounded-sm text-[#849495] hover:text-[#00f0ff] hover:bg-[#32353c]/50 transition-colors"
+            >
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Close */}
         <button
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="lg:hidden absolute top-20 right-4 p-1 text-[#b9cacb] hover:text-[#00f0ff]"
+          className="lg:hidden self-end mr-4 mb-1 p-1 text-[#b9cacb] hover:text-[#00f0ff]"
         >
           <X className="w-4 h-4" />
         </button>
@@ -250,7 +352,7 @@ export default function SideNavBar({
           </li>
         </ul>
 
-        {/* Footer Settings & Terminal Actions */}
+        {/* Footer Actions */}
         <div className="px-3 mt-auto flex flex-col gap-2 border-t border-[#3b494b]/20 pt-4">
           <button
             onClick={() => {

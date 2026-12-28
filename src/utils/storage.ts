@@ -1,9 +1,48 @@
-import { AlgorithmType, LogEntry, PresetConfig, SavedState, SpeedMode, UnitWorkspace } from '../types';
+import { AlgorithmType, LogEntry, PresetConfig, SavedState, SidebarMode, SpeedMode, UnitWorkspace } from '../types';
 import { BASE_GRID_DENSITY, DEFAULT_PRESETS, scaleTopologyToDensity } from './presets';
 
 const STORAGE_KEY = 'navix_saved_states';
 const UNITS_STORAGE_KEY = 'navix_units_v1';
 const ACTIVE_UNIT_KEY = 'navix_active_unit_id';
+const LAYOUT_STORAGE_KEY = 'navix_layout_v1';
+
+export interface LayoutPrefs {
+  navSidebar: SidebarMode;
+  controlsSidebar: SidebarMode;
+  telemetrySidebar: SidebarMode;
+}
+
+const isSidebarMode = (v: unknown): v is SidebarMode =>
+  v === 'open' || v === 'autohide' || v === 'hidden';
+
+export const loadLayoutPrefs = (): LayoutPrefs => {
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        navSidebar: isSidebarMode(parsed?.navSidebar) ? parsed.navSidebar : 'open',
+        controlsSidebar: isSidebarMode(parsed?.controlsSidebar) ? parsed.controlsSidebar : 'open',
+        telemetrySidebar: isSidebarMode(parsed?.telemetrySidebar) ? parsed.telemetrySidebar : 'open',
+      };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return {
+    navSidebar: 'open',
+    controlsSidebar: 'open',
+    telemetrySidebar: 'open',
+  };
+};
+
+export const persistLayoutPrefs = (prefs: LayoutPrefs): void => {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage write errors
+  }
+};
 
 export const UNIT_ACCENT_COLORS = [
   '#00dbe9', // Cyan

@@ -17,12 +17,19 @@ import {
   Redo2,
   Shuffle,
   AlertTriangle,
+  Pin,
+  PinOff,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react';
 import {
   AlgorithmType,
   CellType,
   DrawMode,
   MazeType,
+  SidebarMode,
   TelemetryData,
   LogEntry,
 } from '../types';
@@ -60,6 +67,10 @@ interface SimulatorTabProps {
   onAddLog: (text: string, type?: LogEntry['type']) => void;
   logs: LogEntry[];
   onClearLogs: () => void;
+  controlsMode: SidebarMode;
+  onChangeControlsMode: (mode: SidebarMode) => void;
+  telemetryMode: SidebarMode;
+  onChangeTelemetryMode: (mode: SidebarMode) => void;
 }
 
 export default function SimulatorTab({
@@ -94,13 +105,66 @@ export default function SimulatorTab({
   onAddLog,
   logs,
   onClearLogs,
+  controlsMode,
+  onChangeControlsMode,
+  telemetryMode,
+  onChangeTelemetryMode,
 }: SimulatorTabProps) {
   const [drawMode, setDrawMode] = useState<DrawMode>('wall');
   const [selectedMaze, setSelectedMaze] = useState<MazeType>('backtracker');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [controlsHovered, setControlsHovered] = useState<boolean>(false);
+  const [telemetryHovered, setTelemetryHovered] = useState<boolean>(false);
   const isPointerDownRef = useRef<boolean>(false);
   const lastPaintedCellRef = useRef<string>('');
+  const controlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const telemetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
+      if (telemetryTimerRef.current) clearTimeout(telemetryTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (controlsMode !== 'autohide') setControlsHovered(false);
+  }, [controlsMode]);
+
+  useEffect(() => {
+    if (telemetryMode !== 'autohide') setTelemetryHovered(false);
+  }, [telemetryMode]);
+
+  const enterControls = () => {
+    if (controlsMode !== 'autohide') return;
+    if (controlsTimerRef.current) {
+      clearTimeout(controlsTimerRef.current);
+      controlsTimerRef.current = null;
+    }
+    setControlsHovered(true);
+  };
+
+  const leaveControls = () => {
+    if (controlsMode !== 'autohide') return;
+    if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
+    controlsTimerRef.current = setTimeout(() => setControlsHovered(false), 220);
+  };
+
+  const enterTelemetry = () => {
+    if (telemetryMode !== 'autohide') return;
+    if (telemetryTimerRef.current) {
+      clearTimeout(telemetryTimerRef.current);
+      telemetryTimerRef.current = null;
+    }
+    setTelemetryHovered(true);
+  };
+
+  const leaveTelemetry = () => {
+    if (telemetryMode !== 'autohide') return;
+    if (telemetryTimerRef.current) clearTimeout(telemetryTimerRef.current);
+    telemetryTimerRef.current = setTimeout(() => setTelemetryHovered(false), 220);
+  };
 
   // Animation state
   const [visitedVisualList, setVisitedVisualList] = useState<{ r: number; c: number }[]>([]);
@@ -458,10 +522,74 @@ export default function SimulatorTab({
   const canResume = isPaused && animateIndex < visitedVisualList.length;
 
   return (
-    <div className="flex flex-col xl:flex-row flex-1 xl:flex-none xl:h-[calc(100vh-4rem)] xl:overflow-hidden min-w-0 min-h-0">
+    <div className="relative flex flex-col xl:flex-row flex-1 xl:flex-none xl:h-[calc(100vh-4rem)] xl:overflow-hidden min-w-0 min-h-0">
+      {/* Desktop Auto-Hide Edge Zone: Left Controls */}
+      {controlsMode === 'autohide' && !controlsHovered && (
+        <div
+          className="hidden xl:flex absolute left-0 top-0 bottom-0 w-3.5 z-30 items-center justify-start group cursor-pointer"
+          onMouseEnter={enterControls}
+          title="Hover to reveal Controls"
+        >
+          <div className="w-1 h-16 rounded-r-full bg-[#00dbe9]/45 group-hover:bg-[#00f0ff] group-hover:w-1.5 transition-all shadow-[0_0_8px_rgba(0,219,233,0.4)]" />
+        </div>
+      )}
+
       {/* LEFT SIDEBAR: Controls */}
-      <aside className="w-full xl:w-72 shrink-0 flex flex-col bg-[#0b0e14]/50 border-b xl:border-b-0 xl:border-r border-[#3b494b]/30 z-20 xl:h-full xl:overflow-y-auto">
+      <aside
+        onMouseEnter={enterControls}
+        onMouseLeave={leaveControls}
+        className={`w-full xl:w-72 shrink-0 flex flex-col border-b xl:border-b-0 xl:border-r border-[#3b494b]/30 xl:h-full xl:overflow-y-auto transition-transform duration-200 ${
+          controlsMode === 'hidden'
+            ? 'hidden'
+            : controlsMode === 'autohide'
+              ? `xl:absolute xl:left-0 xl:top-0 xl:bottom-0 xl:z-30 bg-[#0b0e14]/95 backdrop-blur-2xl ${
+                  controlsHovered
+                    ? 'xl:translate-x-0 xl:shadow-[12px_0_40px_rgba(0,0,0,0.65)]'
+                    : 'xl:-translate-x-full hidden xl:flex'
+                }`
+              : 'bg-[#0b0e14]/50 z-20'
+        }`}
+      >
         <div className="p-4 flex flex-col gap-5">
+          {/* Controls Panel Bar (Desktop Pin / Hide) */}
+          <div className="hidden xl:flex items-center justify-between -mb-2 pb-2 border-b border-[#3b494b]/20">
+            <span className="font-mono text-[9px] uppercase tracking-wider text-[#849495]">
+              {controlsMode === 'autohide' ? 'Auto-Hide On' : 'Controls Panel'}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeControlsMode(controlsMode === 'autohide' ? 'open' : 'autohide')
+                }
+                title={
+                  controlsMode === 'autohide'
+                    ? 'Pin controls open'
+                    : 'Auto-hide controls (hover left edge to reveal)'
+                }
+                className={`p-1 rounded-sm transition-colors ${
+                  controlsMode === 'autohide'
+                    ? 'text-[#00f0ff] bg-[#00f0ff]/15'
+                    : 'text-[#849495] hover:text-[#00f0ff] hover:bg-[#32353c]/50'
+                }`}
+              >
+                {controlsMode === 'autohide' ? (
+                  <PinOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Pin className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeControlsMode('hidden')}
+                title="Hide controls sidebar"
+                className="p-1 rounded-sm text-[#849495] hover:text-[#00f0ff] hover:bg-[#32353c]/50 transition-colors"
+              >
+                <PanelLeftClose className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
           {/* SELECT ALGORITHM */}
           <div className="flex flex-col gap-2 border-b border-[#3b494b]/30 pb-4">
             <div className="flex items-center gap-1.5 text-[#b9cacb]">
@@ -707,12 +835,47 @@ export default function SimulatorTab({
 
       {/* CENTRAL VIEWPORT */}
       <main className="flex-1 min-w-0 relative flex flex-col bg-[#10131a] scanline bg-grid-pattern min-h-[460px] xl:min-h-0">
-        {/* Status Indicator */}
-        <div className="absolute top-4 left-4 z-10 flex gap-2">
-          <div className="bg-[#0b0e14]/90 backdrop-blur-md border border-[#3b494b]/40 rounded-sm px-3 py-1 flex items-center gap-2">
-            <div className={`w-2.5 h-2.5 rounded-full ${ledColorClass}`} />
-            <span className="font-mono text-xs text-[#b9cacb]">SYS_{telemetryStatus}</span>
+        {/* Top Overlay Bar: Status Indicator & Sidebar Unhide Pills */}
+        <div className="absolute top-4 left-4 right-4 z-10 flex items-center justify-between gap-2 pointer-events-none">
+          <div className="flex items-center gap-2 pointer-events-auto">
+            {controlsMode !== 'open' && (
+              <button
+                type="button"
+                onClick={() => onChangeControlsMode('open')}
+                onMouseEnter={controlsMode === 'autohide' ? enterControls : undefined}
+                title={
+                  controlsMode === 'autohide'
+                    ? 'Click to pin Controls open'
+                    : 'Show Controls sidebar'
+                }
+                className="bg-[#0b0e14]/90 backdrop-blur-md border border-[#3b494b]/60 hover:border-[#00dbe9] rounded-sm px-2.5 py-1 flex items-center gap-1.5 font-mono text-[10px] uppercase text-[#b9cacb] hover:text-[#00f0ff] transition-colors"
+              >
+                <PanelLeftOpen className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Controls</span>
+              </button>
+            )}
+            <div className="bg-[#0b0e14]/90 backdrop-blur-md border border-[#3b494b]/40 rounded-sm px-3 py-1 flex items-center gap-2">
+              <div className={`w-2.5 h-2.5 rounded-full ${ledColorClass}`} />
+              <span className="font-mono text-xs text-[#b9cacb]">SYS_{telemetryStatus}</span>
+            </div>
           </div>
+
+          {telemetryMode !== 'open' && (
+            <button
+              type="button"
+              onClick={() => onChangeTelemetryMode('open')}
+              onMouseEnter={telemetryMode === 'autohide' ? enterTelemetry : undefined}
+              title={
+                telemetryMode === 'autohide'
+                  ? 'Click to pin Telemetry open'
+                  : 'Show Telemetry sidebar'
+              }
+              className="pointer-events-auto bg-[#0b0e14]/90 backdrop-blur-md border border-[#3b494b]/60 hover:border-[#00dbe9] rounded-sm px-2.5 py-1 flex items-center gap-1.5 font-mono text-[10px] uppercase text-[#b9cacb] hover:text-[#00f0ff] transition-colors"
+            >
+              <span className="hidden sm:inline">Telemetry</span>
+              <PanelRightOpen className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Grid Frame */}
@@ -819,9 +982,34 @@ export default function SimulatorTab({
         </div>
       </main>
 
+      {/* Desktop Auto-Hide Edge Zone: Right Telemetry */}
+      {telemetryMode === 'autohide' && !telemetryHovered && (
+        <div
+          className="hidden xl:flex absolute right-0 top-0 bottom-0 w-3.5 z-30 items-center justify-end group cursor-pointer"
+          onMouseEnter={enterTelemetry}
+          title="Hover to reveal Telemetry & System Log"
+        >
+          <div className="w-1 h-16 rounded-l-full bg-[#00dbe9]/45 group-hover:bg-[#00f0ff] group-hover:w-1.5 transition-all shadow-[0_0_8px_rgba(0,219,233,0.4)]" />
+        </div>
+      )}
+
       {/* RIGHT SIDEBAR: Telemetry & logs */}
-      <aside className="w-full xl:w-80 shrink-0 flex flex-col bg-[#0b0e14]/50 border-t xl:border-t-0 xl:border-l border-[#3b494b]/30 z-20 xl:h-full min-h-0 p-4 gap-4 xl:overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#3b494b]/30 pb-2 shrink-0">
+      <aside
+        onMouseEnter={enterTelemetry}
+        onMouseLeave={leaveTelemetry}
+        className={`w-full xl:w-80 shrink-0 flex flex-col border-t xl:border-t-0 xl:border-l border-[#3b494b]/30 xl:h-full min-h-0 p-4 gap-4 xl:overflow-hidden transition-transform duration-200 ${
+          telemetryMode === 'hidden'
+            ? 'hidden'
+            : telemetryMode === 'autohide'
+              ? `xl:absolute xl:right-0 xl:top-0 xl:bottom-0 xl:z-30 bg-[#0b0e14]/95 backdrop-blur-2xl ${
+                  telemetryHovered
+                    ? 'xl:translate-x-0 xl:shadow-[-12px_0_40px_rgba(0,0,0,0.65)]'
+                    : 'xl:translate-x-full hidden xl:flex'
+                }`
+              : 'bg-[#0b0e14]/50 z-20'
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-[#3b494b]/30 pb-2 shrink-0 gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <TrendingUp className="w-4 h-4 shrink-0" style={{ color: unitColor }} />
             <h2
@@ -831,10 +1019,42 @@ export default function SimulatorTab({
               [{unitName}]
             </h2>
           </div>
-          <span
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{ backgroundColor: unitColor, boxShadow: `0 0 8px ${unitColor}` }}
-          />
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onChangeTelemetryMode(telemetryMode === 'autohide' ? 'open' : 'autohide')
+              }
+              title={
+                telemetryMode === 'autohide'
+                  ? 'Pin telemetry open'
+                  : 'Auto-hide telemetry (hover right edge to reveal)'
+              }
+              className={`hidden xl:inline-flex p-1 rounded-sm transition-colors ${
+                telemetryMode === 'autohide'
+                  ? 'text-[#00f0ff] bg-[#00f0ff]/15'
+                  : 'text-[#849495] hover:text-[#00f0ff] hover:bg-[#32353c]/50'
+              }`}
+            >
+              {telemetryMode === 'autohide' ? (
+                <PinOff className="w-3.5 h-3.5" />
+              ) : (
+                <Pin className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeTelemetryMode('hidden')}
+              title="Hide telemetry sidebar"
+              className="hidden xl:inline-flex p-1 rounded-sm text-[#849495] hover:text-[#00f0ff] hover:bg-[#32353c]/50 transition-colors"
+            >
+              <PanelRightClose className="w-3.5 h-3.5" />
+            </button>
+            <span
+              className="w-2 h-2 rounded-full shrink-0 ml-0.5"
+              style={{ backgroundColor: unitColor, boxShadow: `0 0 8px ${unitColor}` }}
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 shrink-0">

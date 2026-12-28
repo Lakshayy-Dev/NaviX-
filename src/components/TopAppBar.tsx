@@ -1,13 +1,22 @@
-import { RotateCcw, AlertCircle, Info, X, Menu } from 'lucide-react';
+import { RotateCcw, AlertCircle, Info, X, Menu, PanelLeftOpen } from 'lucide-react';
 import { useState } from 'react';
+import { SidebarMode } from '../types';
 
 interface TopAppBarProps {
   onReset: () => void;
   onRandomMaze: () => void;
   onToggleMenu: () => void;
+  navSidebarMode: SidebarMode;
+  onToggleNavDesktop: () => void;
 }
 
-export default function TopAppBar({ onReset, onRandomMaze, onToggleMenu }: TopAppBarProps) {
+export default function TopAppBar({
+  onReset,
+  onRandomMaze,
+  onToggleMenu,
+  navSidebarMode,
+  onToggleNavDesktop,
+}: TopAppBarProps) {
   const [showAbout, setShowAbout] = useState(false);
 
   return (
@@ -20,6 +29,25 @@ export default function TopAppBar({ onReset, onRandomMaze, onToggleMenu }: TopAp
             className="lg:hidden p-1.5 rounded-sm text-[#b9cacb] hover:text-[#00f0ff] hover:bg-[#363940]/30 transition-colors"
           >
             <Menu className="w-5 h-5" />
+          </button>
+
+          <button
+            onClick={onToggleNavDesktop}
+            aria-label={navSidebarMode === 'hidden' ? 'Show navigation sidebar' : 'Hide navigation sidebar'}
+            title={
+              navSidebarMode === 'hidden'
+                ? 'Show navigation sidebar'
+                : navSidebarMode === 'autohide'
+                  ? 'Pin navigation sidebar open'
+                  : 'Hide navigation sidebar'
+            }
+            className={`hidden lg:inline-flex p-1.5 rounded-sm transition-colors ${
+              navSidebarMode !== 'open'
+                ? 'text-[#00f0ff] bg-[#00f0ff]/10 hover:bg-[#00f0ff]/20'
+                : 'text-[#b9cacb] hover:text-[#00f0ff] hover:bg-[#363940]/30'
+            }`}
+          >
+            <PanelLeftOpen className="w-4 h-4" />
           </button>
 
           <div className="flex items-center gap-2">
